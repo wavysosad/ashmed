@@ -154,7 +154,7 @@
               <button class="btn-shimmer btn-primary" type="button" data-scene-target="music">
                 <span class="shimmer-sweep" aria-hidden="true"></span>
                 <span class="btn-label">
-                  <span class="label-front">Nghe list nhạc · 39 bài</span>
+                  <span class="label-front">Nghe list nhạc · 40 bài</span>
                   <span class="label-back">Bấm vô đây để nghe nhạc !!!</span>
                 </span>
                 <svg class="arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -180,7 +180,7 @@
               <div class="deck-glare" aria-hidden="true"></div>
               <div class="deck-header">
                 <span class="deck-state" id="home-deck-state">Đang Chờ</span>
-                <span class="deck-index tabular" id="home-track-index">01 / 39</span>
+                <span class="deck-index tabular" id="home-track-index">01 / 40</span>
               </div>
 
               <div class="home-vinyl-stage">
@@ -192,8 +192,8 @@
               </div>
 
               <div class="deck-meta">
-                <h2 class="deck-song" id="home-song-name">Winter Day</h2>
-                <p class="deck-artist" id="home-artist-name">Kowbolz</p>
+                <h2 class="deck-song" id="home-song-name">Great Little Things (Original Khaen Version)</h2>
+                <p class="deck-artist" id="home-artist-name">Hauxenz</p>
               </div>
 
               <div class="deck-controls">
@@ -247,9 +247,9 @@
             <canvas id="visualizer-canvas" width="380" height="44" aria-hidden="true"></canvas>
 
             <div class="studio-track-meta">
-              <span class="studio-counter tabular" id="studio-track-index">01 / 39</span>
-              <h2 class="studio-song" id="studio-song-name">Winter Day</h2>
-              <p class="studio-artist" id="studio-artist-name">Kowbolz</p>
+              <span class="studio-counter tabular" id="studio-track-index">01 / 40</span>
+              <h2 class="studio-song" id="studio-song-name">Great Little Things (Original Khaen Version)</h2>
+              <p class="studio-artist" id="studio-artist-name">Hauxenz</p>
             </div>
 
             <!-- Interactive Progress Scrubber -->
@@ -338,7 +338,7 @@
             <div class="playlist-head">
               <div>
                 <h3 class="playlist-title">Những bài nhạc của tui!!!</h3>
-                <p class="playlist-sub tabular"><span id="playlist-count">39</span> bản nhạc chill chill ♦️</p>
+                <p class="playlist-sub tabular"><span id="playlist-count">40</span> bản nhạc chill chill ♦️</p>
               </div>
               <label class="search-box">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -444,7 +444,7 @@
       </div>
       <div class="mini-player" id="mini-player" aria-hidden="true">
         <span class="mini-dot" aria-hidden="true"></span>
-        <span class="mini-title" id="mini-song-name">Winter Day</span>
+        <span class="mini-title" id="mini-song-name">Great Little Things (Original Khaen Version)</span>
         <button class="btn-transport mini-toggle" type="button" data-action="toggle-play" aria-label="Phát hoặc tạm dừng">
           <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg>
           <svg class="icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z" /></svg>
@@ -466,7 +466,12 @@
     <span class="neko-hint" aria-hidden="true">Hãy nhấp vào tui!!</span>
   </button>
 
+  <button id="autoplay-prompt" class="autoplay-prompt" type="button" hidden aria-label="Chạm để bật nhạc">
+    <span class="autoplay-dot" aria-hidden="true"></span>
+    <span>Chạm để bật nhạc</span>
+  </button>
+
   <canvas id="neko-burst-canvas" aria-hidden="true"></canvas>
-  <audio id="background-music" preload="none"></audio>
+  <audio id="background-music" src="audio/great-little-things.mp3" autoplay preload="auto" playsinline webkit-playsinline></audio>
 </body>
 </html>
