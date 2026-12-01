@@ -1621,6 +1621,52 @@ body.is-playing .neko-flower {
   transform: translateX(-50%) translateY(0);
 }
 
+/* Autoplay Unlock Pill */
+.autoplay-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 36;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 18px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-bg-strong);
+  border: 1px solid rgba(var(--accent-rgb), 0.55);
+  backdrop-filter: blur(18px);
+  color: var(--text-main);
+  font-size: 0.84rem;
+  font-weight: 500;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  cursor: pointer;
+  animation: autoplayFloat 2.4s ease-in-out infinite;
+  transition: transform 0.2s ease, border-color 0.2s ease, opacity 0.25s ease;
+}
+
+.autoplay-prompt[hidden] {
+  display: none;
+}
+
+.autoplay-prompt:hover {
+  border-color: var(--accent);
+}
+
+.autoplay-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.9);
+  animation: liveBlink 1.4s ease-in-out infinite;
+}
+
+@keyframes autoplayFloat {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(-4px); }
+}
+
 /* Responsive */
 @media (max-width: 960px) {
   .profile-grid,
