@@ -1,23 +1,22 @@
 <!DOCTYPE html>
-<html lang="vi" data-theme="alpine">
+<html lang="vi" data-theme="sakura">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Trần Gia Huy — wavysosadfromsouthside</title>
-  <meta name="description" content="Trần Gia Huy (WAVY) — Designer, IT &amp; Curated Soundscape" />
+  <meta name="description" content="Trần Gia Huy (WAVY) — Không gian riêng giữa đêm anh đào và những bản nhạc lặng." />
   <link rel="icon" type="image/png" href="favicon-96x96.png" sizes="96x96" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="shortcut icon" href="favicon.ico" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
   <link rel="manifest" href="site.webmanifest" />
 
-  <!-- Fonts with Vietnamese support -->
+  <link rel="preload" as="image" href="assets/css/images/bg-sakura.webp" fetchpriority="high" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="assets/css/style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js" defer></script>
   <script src="assets/js/playlist.js" defer></script>
   <script src="assets/js/app.js" defer></script>
 </head>
@@ -31,7 +30,9 @@
   </div>
 
   <!-- Backdrop Layers -->
-  <div id="bg-stage" aria-hidden="true"></div>
+  <div id="bg-stage" aria-hidden="true">
+    <video id="bg-video" muted loop playsinline preload="none" poster="assets/css/images/bg-sakura.webp" data-src="assets/media/bg-sakura.mp4"></video>
+  </div>
   <div id="atmosphere-overlay" aria-hidden="true"></div>
   <div id="grain-overlay" aria-hidden="true"></div>
   <canvas id="ambient-canvas" aria-hidden="true"></canvas>
@@ -45,7 +46,7 @@
         <span class="brand-dot" aria-hidden="true"></span>
         <span class="btn-label">
           <span class="label-front">WAVY</span>
-          <span class="label-back">HỒ SƠ</span>
+          <span class="label-back">TRANG CHỦ</span>
         </span>
       </button>
 
@@ -76,7 +77,7 @@
 
       <div class="top-status" aria-label="Trạng thái">
         <span class="status-pulse" aria-hidden="true"></span>
-        <span>Southside · 2026</span>
+        <span>Southside · Đêm Muộn</span>
       </div>
     </header>
 
@@ -104,7 +105,7 @@
             </p>
 
             <p class="hero-lead" data-stagger>
-              Thiết kế giao diện tinh gọn, hệ thống tương tác mượt mà và tuyển tập âm thanh cá nhân từ Southside.
+              Một góc nhỏ lặng gió nơi lưu giữ vài khung hình đêm muộn, những giai điệu nghe một mình và chút dư âm chưa kịp gọi tên từ phương Nam.
             </p>
 
             <!-- Magnetic Animated Social Buttons -->
@@ -153,8 +154,8 @@
               <button class="btn-shimmer btn-primary" type="button" data-scene-target="music">
                 <span class="shimmer-sweep" aria-hidden="true"></span>
                 <span class="btn-label">
-                  <span class="label-front">Khám Phá Playlist · 39 Bài</span>
-                  <span class="label-back">Mở Trình Phát Nhạc</span>
+                  <span class="label-front">Nghe Tuyển Tập · 39 Bài</span>
+                  <span class="label-back">Mở Đĩa Nhạc Đêm</span>
                 </span>
                 <svg class="arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M5 12h14" />
@@ -166,8 +167,8 @@
                 <span class="btn-spot" aria-hidden="true"></span>
                 <span class="btn-fill" aria-hidden="true"></span>
                 <span class="btn-label">
-                  <span class="label-front">Đổi Không Gian</span>
-                  <span class="label-back">3 Chế Độ Ánh Sáng</span>
+                  <span class="label-front">Đổi Sắc Trời</span>
+                  <span class="label-back">3 Tông Không Gian</span>
                 </span>
               </button>
             </div>
@@ -185,7 +186,7 @@
               <div class="home-vinyl-stage">
                 <div class="vinyl-disc is-home" id="home-vinyl-disc">
                   <div class="vinyl-grooves" aria-hidden="true"></div>
-                  <img id="home-album-art" src="images/anhalbum.jpg" alt="Bìa album" />
+                  <img id="home-album-art" src="images/anhalbum.webp" alt="Bìa album" decoding="async" />
                   <span class="vinyl-spindle" aria-hidden="true"></span>
                 </div>
               </div>
@@ -232,14 +233,14 @@
             <div class="turntable-stage">
               <div class="vinyl-disc is-studio" id="studio-vinyl-disc">
                 <div class="vinyl-grooves" aria-hidden="true"></div>
-                <img id="studio-album-art" src="images/anhalbum.jpg" alt="Bìa album" />
+                <img id="studio-album-art" src="images/anhalbum.webp" alt="Bìa album" decoding="async" />
                 <span class="vinyl-spindle" aria-hidden="true"></span>
               </div>
               <svg class="tonearm" id="tonearm" viewBox="0 0 90 140" fill="none" aria-hidden="true">
                 <circle cx="66" cy="22" r="13" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" />
-                <circle cx="66" cy="22" r="5" fill="#f7c948" />
-                <path d="M66 22 L46 92 L31 116" stroke="rgba(240,248,255,0.88)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
-                <rect x="24" y="112" width="12" height="16" rx="3" transform="rotate(28 30 120)" fill="#f7c948" />
+                <circle cx="66" cy="22" r="5" fill="#f7d070" />
+                <path d="M66 22 L46 92 L31 116" stroke="rgba(248,238,244,0.88)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+                <rect x="24" y="112" width="12" height="16" rx="3" transform="rotate(28 30 120)" fill="#f7d070" />
               </svg>
             </div>
 
@@ -336,15 +337,15 @@
           <div class="playlist-drawer" data-stagger>
             <div class="playlist-head">
               <div>
-                <h3 class="playlist-title">Danh Sách Phát</h3>
-                <p class="playlist-sub tabular"><span id="playlist-count">39</span> bản nhạc tuyển chọn</p>
+                <h3 class="playlist-title">Giai Điệu Lưu Giữ</h3>
+                <p class="playlist-sub tabular"><span id="playlist-count">39</span> bản nhạc cho những tối lặng</p>
               </div>
               <label class="search-box">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="7" />
                   <line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
-                <input id="playlist-search" type="search" placeholder="Tìm bài hát hoặc nghệ sĩ..." autocomplete="off" />
+                <input id="playlist-search" type="search" placeholder="Tìm tên bài hoặc nghệ sĩ..." autocomplete="off" />
               </label>
             </div>
             <ul class="track-list" id="track-list" role="listbox" aria-label="Danh sách bài hát"></ul>
@@ -357,26 +358,26 @@
         <div class="about-grid">
           <article class="identity-card" data-stagger>
             <div class="identity-head">
-              <img class="identity-avatar" src="images/anhalbum.jpg" alt="Trần Gia Huy" />
+              <img class="identity-avatar" src="images/anhalbum.webp" alt="Trần Gia Huy" decoding="async" />
               <div>
                 <h2 class="identity-name">Trần Gia Huy</h2>
                 <p class="identity-handle">@wavysosadfromsouthside</p>
               </div>
             </div>
             <p class="identity-bio">
-              Designer &amp; IT. Tập trung vào trải nghiệm thị giác sạch, chuyển động có chủ đích và không gian âm nhạc cá nhân giữa nền tuyết núi cao.
+              Mình là Huy — một người yêu sự tĩnh lặng, thích gom góp những mảng sáng dịu mắt và thả mình vào vài bản nhạc buồn lúc thành phố đã ngủ yên. Nơi này không ồn ào, chỉ là khoảng dừng nhỏ dành cho những ai vô tình ghé ngang và muốn nghe chung một nhịp chậm.
             </p>
             <div class="craft-tags">
-              <span>UI / UX Design</span>
-              <span>Motion Craft</span>
-              <span>IT Systems</span>
-              <span>Sound Curation</span>
+              <span>Sắc Độ &amp; Ánh Sáng</span>
+              <span>Giai Điệu Đêm</span>
+              <span>Phương Nam</span>
+              <span>Khoảnh Khắc Lặng</span>
             </div>
             <div class="identity-actions">
               <a class="btn-shimmer btn-primary" href="https://www.facebook.com/zxrwy" target="_blank" rel="noopener noreferrer">
                 <span class="shimmer-sweep" aria-hidden="true"></span>
                 <span class="btn-label">
-                  <span class="label-front">Kết Nối Trực Tiếp</span>
+                  <span class="label-front">Nhắn Gửi Đôi Lời</span>
                   <span class="label-back">Facebook · zxrwy</span>
                 </span>
                 <svg class="arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -388,26 +389,26 @@
                 <span class="btn-spot" aria-hidden="true"></span>
                 <span class="btn-fill" aria-hidden="true"></span>
                 <span class="btn-label">
-                  <span class="label-front">Quay Lại Hồ Sơ</span>
-                  <span class="label-back">Trang Chính</span>
+                  <span class="label-front">Về Góc Chính</span>
+                  <span class="label-back">Hồ Sơ</span>
                 </span>
               </button>
             </div>
           </article>
 
           <div class="atmosphere-card" data-stagger>
-            <h3 class="atmo-title">Chế Độ Không Gian</h3>
+            <h3 class="atmo-title">Sắc Độ Không Gian</h3>
             <p class="atmo-desc">
-              Chuyển đổi sắc độ ánh sáng, lớp phủ kính và hạt chuyển động theo tâm trạng nghe nhạc.
+              Chạm để đổi ánh sáng và bầu không khí sao cho vừa vặn với tâm trạng lúc này.
             </p>
             <div class="theme-switcher" role="radiogroup" aria-label="Chọn không gian màu">
-              <button class="btn-magnetic theme-btn is-active" type="button" data-theme-choice="alpine" aria-checked="true">
+              <button class="btn-magnetic theme-btn is-active" type="button" data-theme-choice="sakura" aria-checked="true">
                 <span class="btn-spot" aria-hidden="true"></span>
                 <span class="btn-fill" aria-hidden="true"></span>
-                <span class="theme-swatch swatch-alpine" aria-hidden="true"></span>
+                <span class="theme-swatch swatch-sakura" aria-hidden="true"></span>
                 <span class="theme-info">
-                  <strong>Alpine Day</strong>
-                  <small>Bầu trời xanh lạnh &amp; tuyết rơi nhẹ</small>
+                  <strong>Đêm Anh Đào</strong>
+                  <small>Cánh hoa khẽ rơi giữa nền đêm dịu nhẹ</small>
                 </span>
               </button>
 
@@ -416,18 +417,18 @@
                 <span class="btn-fill" aria-hidden="true"></span>
                 <span class="theme-swatch swatch-midnight" aria-hidden="true"></span>
                 <span class="theme-info">
-                  <strong>Midnight Frost</strong>
-                  <small>Đêm thẫm tĩnh lặng &amp; ánh sao trôi</small>
+                  <strong>Trăng Lặng</strong>
+                  <small>Sắc xanh ánh trăng trầm lắng và sâu hơn</small>
                 </span>
               </button>
 
-              <button class="btn-magnetic theme-btn" type="button" data-theme-choice="aurora" aria-checked="false">
+              <button class="btn-magnetic theme-btn" type="button" data-theme-choice="amber" aria-checked="false">
                 <span class="btn-spot" aria-hidden="true"></span>
                 <span class="btn-fill" aria-hidden="true"></span>
-                <span class="theme-swatch swatch-aurora" aria-hidden="true"></span>
+                <span class="theme-swatch swatch-amber" aria-hidden="true"></span>
                 <span class="theme-info">
-                  <strong>Aurora Dusk</strong>
-                  <small>Hoàng hôn cực quang &amp; hạt bụi vàng</small>
+                  <strong>Ánh Chiều Phai</strong>
+                  <small>Tông ấm hoài niệm cho những bản nhạc xưa</small>
                 </span>
               </button>
             </div>
@@ -458,6 +459,6 @@
     </footer>
   </div>
 
-  <audio id="background-music" preload="metadata"></audio>
+  <audio id="background-music" preload="none"></audio>
 </body>
 </html>

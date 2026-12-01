@@ -1,22 +1,25 @@
 (() => {
   const playlist = Array.isArray(window.WAVY_PLAYLIST) ? window.WAVY_PLAYLIST : [];
-  const hasAnime = typeof window.anime === "function";
+  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  const savedTheme = localStorage.getItem("wavy-theme");
+  const validThemes = ["sakura", "midnight", "amber"];
   const state = {
     currentScene: "profile",
     isTransitioning: false,
     currentIndex: 0,
     isNewTrack: true,
     isShuffle: false,
-    repeatMode: "off", // off | all | one
+    repeatMode: "off",
     searchQuery: "",
-    theme: localStorage.getItem("wavy-theme") || "alpine"
+    theme: validThemes.includes(savedTheme) ? savedTheme : "sakura"
   };
 
   // DOM Elements
   const body = document.body;
   const curtain = document.getElementById("intro-curtain");
   const bgStage = document.getElementById("bg-stage");
+  const bgVideo = document.getElementById("bg-video");
   const sceneVeil = document.getElementById("scene-veil");
   const navIndicator = document.getElementById("nav-indicator");
   const sceneTabs = Array.from(document.querySelectorAll(".scene-tab"));
@@ -56,7 +59,7 @@
   const miniPlayer = document.getElementById("mini-player");
   const miniSongName = document.getElementById("mini-song-name");
 
-  // Canvas Visualizer & Ambient Snow/Stars
+  // Canvas Visualizer & Ambient Petals
   const vizCanvas = document.getElementById("visualizer-canvas");
   const vizCtx = vizCanvas ? vizCanvas.getContext("2d") : null;
   const ambientCanvas = document.getElementById("ambient-canvas");
@@ -72,6 +75,76 @@
   let discVelocity = 0;
   let lastDiscTime = 0;
 
+  // Rust WASM Engine state (with seamless JS fallback)
+  const PETAL_COUNT = 42;
+  const PETAL_STRIDE = 8;
+  const BAR_COUNT = 28;
+  let wasmEngine = null;
+  let petalsView = new Float32Array(PETAL_COUNT * PETAL_STRIDE);
+  let barsView = new Float32Array(BAR_COUNT).fill(0.14);
+  let barTargetsView = new Float32Array(BAR_COUNT).fill(0.14);
+
+  function seedPetals(view, width, height) {
+    for (let i = 0; i < PETAL_COUNT; i++) {
+      const b = i * PETAL_STRIDE;
+      view[b] = Math.random() * width;
+      view[b + 1] = Math.random() * height;
+      view[b + 2] = -10 + Math.random() * 20;
+      view[b + 3] = 22 + Math.random() * 34;
+      view[b + 4] = 4.2 + Math.random() * 5.2;
+      view[b + 5] = Math.random() * Math.PI * 2;
+      view[b + 6] = -1.4 + Math.random() * 2.8;
+      view[b + 7] = 0.28 + Math.random() * 0.52;
+    }
+  }
+
+  async function initWasmEngine(width, height) {
+    try {
+      const resp = await fetch("assets/wasm/sakura_engine.wasm");
+      if (!resp.ok) return;
+      const bytes = await resp.arrayBuffer();
+      const { instance } = await WebAssembly.instantiate(bytes, {});
+      const ex = instance.exports;
+      const mem = ex.memory.buffer;
+      const wasmPetals = new Float32Array(mem, ex.get_petals_ptr(), PETAL_COUNT * PETAL_STRIDE);
+      wasmPetals.set(petalsView);
+      petalsView = wasmPetals;
+      barsView = new Float32Array(mem, ex.get_bars_ptr(), BAR_COUNT);
+      barTargetsView = new Float32Array(mem, ex.get_bar_targets_ptr(), BAR_COUNT);
+      wasmEngine = ex;
+    } catch {
+      wasmEngine = null;
+    }
+  }
+
+  function stepPetalsJS(width, height, dt, time) {
+    const cdt = Math.min(0.08, Math.max(0, dt));
+    for (let i = 0; i < PETAL_COUNT; i++) {
+      const b = i * PETAL_STRIDE;
+      const sway = Math.sin(time * 1.15 + i * 0.73) * 14;
+      petalsView[b] += (petalsView[b + 2] + sway) * cdt;
+      petalsView[b + 1] += petalsView[b + 3] * cdt;
+      petalsView[b + 5] += petalsView[b + 6] * cdt;
+      if (petalsView[b + 1] > height + 14) {
+        petalsView[b + 1] = -14;
+        petalsView[b] = Math.random() * width;
+      }
+      if (petalsView[b] > width + 14) petalsView[b] = -14;
+      else if (petalsView[b] < -14) petalsView[b] = width + 14;
+    }
+  }
+
+  function smoothBarsJS(isPlaying, time) {
+    for (let i = 0; i < BAR_COUNT; i++) {
+      const target = isPlaying
+        ? (barTargetsView[i] > 0 ? barTargetsView[i] : 0.24 + 0.52 * Math.abs(Math.sin(time * 4.2 + i * 0.52)))
+        : 0.12 + 0.07 * Math.sin(time * 2.0 + i * 0.4);
+      const cur = barsView[i];
+      barsView[i] = cur + (target - cur) * (target > cur ? 0.36 : 0.16);
+    }
+  }
+
+  // Vinyl Disc Rotation Loop (Turntable Inertia)
   function tickVinylSpin(now) {
     if (!lastDiscTime) lastDiscTime = now;
     const dt = Math.min(0.1, Math.max(0, (now - lastDiscTime) / 1000));
@@ -105,25 +178,50 @@
     if (!targetTab || !navIndicator) return;
     const x = targetTab.offsetLeft - 5;
     const w = targetTab.offsetWidth;
-    if (immediate || !hasAnime) {
+    if (immediate || reducedMotion) {
       navIndicator.style.transform = `translateX(${x}px)`;
       navIndicator.style.width = `${w}px`;
       return;
     }
-    window.anime({
-      targets: navIndicator,
-      translateX: x,
-      width: w,
-      duration: 460,
-      easing: "spring(1, 82, 13, 0)"
-    });
+    navIndicator.animate(
+      [
+        { transform: navIndicator.style.transform || `translateX(${x}px)`, width: navIndicator.style.width || `${w}px` },
+        { transform: `translateX(${x}px)`, width: `${w}px` }
+      ],
+      { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
+    );
+    navIndicator.style.transform = `translateX(${x}px)`;
+    navIndicator.style.width = `${w}px`;
   }
 
   function updateMiniPlayerVisibility() {
     if (!miniPlayer) return;
-    const show = state.currentScene === "about" || (state.currentScene === "profile" && !audio.paused);
-    miniPlayer.classList.toggle("is-visible", show && state.currentScene === "about");
-    miniPlayer.setAttribute("aria-hidden", String(!(show && state.currentScene === "about")));
+    const show = state.currentScene === "about";
+    miniPlayer.classList.toggle("is-visible", show);
+    miniPlayer.setAttribute("aria-hidden", String(!show));
+  }
+
+  function animateStaggerIn(elements) {
+    elements.forEach((el, idx) => {
+      el.style.opacity = "0";
+      el.style.transform = "translateY(20px) scale(0.985)";
+      const anim = el.animate(
+        [
+          { opacity: 0, transform: "translateY(20px) scale(0.985)" },
+          { opacity: 1, transform: "translateY(0) scale(1)" }
+        ],
+        {
+          duration: 460,
+          delay: idx * 55,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          fill: "forwards"
+        }
+      );
+      anim.onfinish = () => {
+        el.style.opacity = "1";
+        el.style.transform = "";
+      };
+    });
   }
 
   function switchScene(targetScene, skipHash = false) {
@@ -152,7 +250,7 @@
       updateMiniPlayerVisibility();
     };
 
-    if (!hasAnime) {
+    if (reducedMotion || !outPanel.animate) {
       outPanel.hidden = true;
       outPanel.classList.remove("is-active");
       inPanel.hidden = false;
@@ -161,54 +259,30 @@
       return;
     }
 
-    const outItems = outPanel.querySelectorAll("[data-stagger]");
-    const inItems = inPanel.querySelectorAll("[data-stagger]");
+    if (sceneVeil && sceneVeil.animate) {
+      sceneVeil.animate([{ opacity: 0 }, { opacity: 0.45 }, { opacity: 0 }], {
+        duration: 360,
+        easing: "ease-in-out"
+      });
+    }
 
-    const tl = window.anime.timeline({
-      complete: finalize
-    });
+    const outAnim = outPanel.animate(
+      [
+        { opacity: 1, transform: "translateY(0) scale(1)" },
+        { opacity: 0, transform: "translateY(-14px) scale(0.98)" }
+      ],
+      { duration: 200, easing: "ease-in" }
+    );
 
-    tl.add({
-      targets: outItems.length ? outItems : outPanel,
-      opacity: [1, 0],
-      translateY: [0, -18],
-      scale: [1, 0.97],
-      duration: 240,
-      delay: window.anime.stagger(25),
-      easing: "easeInCubic"
-    })
-      .add(
-        {
-          targets: sceneVeil,
-          opacity: [0, 0.55, 0],
-          duration: 380,
-          easing: "easeInOutSine"
-        },
-        "-=140"
-      )
-      .add({
-        targets: inPanel,
-        duration: 1,
-        begin: () => {
-          outPanel.hidden = true;
-          outPanel.classList.remove("is-active");
-          inPanel.hidden = false;
-          inPanel.classList.add("is-active");
-          window.anime.set(inItems, { opacity: 0, translateY: 24, scale: 0.98 });
-        }
-      })
-      .add(
-        {
-          targets: inItems.length ? inItems : inPanel,
-          opacity: [0, 1],
-          translateY: [24, 0],
-          scale: [0.98, 1],
-          duration: 520,
-          delay: window.anime.stagger(65),
-          easing: "cubicBezier(0.22, 1, 0.36, 1)"
-        },
-        "-=120"
-      );
+    outAnim.onfinish = () => {
+      outPanel.hidden = true;
+      outPanel.classList.remove("is-active");
+      inPanel.hidden = false;
+      inPanel.classList.add("is-active");
+      const inItems = Array.from(inPanel.querySelectorAll("[data-stagger]"));
+      animateStaggerIn(inItems);
+      setTimeout(finalize, 220);
+    };
   }
 
   // Animated Button Physics: Magnetic Tracking + Click Ripple
@@ -221,8 +295,8 @@
         const y = e.clientY - rect.top;
         el.style.setProperty("--mx", `${x}px`);
         el.style.setProperty("--my", `${y}px`);
-        const dx = ((x / rect.width) - 0.5) * 10;
-        const dy = ((y / rect.height) - 0.5) * 8;
+        const dx = (x / rect.width - 0.5) * 10;
+        const dy = (y / rect.height - 0.5) * 8;
         el.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)`;
       });
 
@@ -264,7 +338,7 @@
 
   // Audio Visualizer setup (safe fallback if Web Audio is blocked)
   function ensureVisualizer() {
-    if (analyser || !window.AudioContext && !window.webkitAudioContext) return;
+    if (analyser || (!window.AudioContext && !window.webkitAudioContext)) return;
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       audioCtx = new Ctx();
@@ -280,35 +354,38 @@
   }
 
   function renderVisualizer(time) {
-    if (vizCtx && vizCanvas) {
+    if (vizCtx && vizCanvas && !document.hidden) {
+      const tSec = time * 0.001;
       const w = vizCanvas.width;
       const h = vizCanvas.height;
       vizCtx.clearRect(0, 0, w, h);
-      const bars = 28;
       const gap = 5;
-      const barW = (w - gap * (bars - 1)) / bars;
+      const barW = (w - gap * (BAR_COUNT - 1)) / BAR_COUNT;
 
       if (analyser && freqData && !audio.paused) {
         analyser.getByteFrequencyData(freqData);
+        for (let i = 0; i < BAR_COUNT; i++) {
+          barTargetsView[i] = Math.max(0.14, freqData[i % freqData.length] / 255);
+        }
+      } else {
+        for (let i = 0; i < BAR_COUNT; i++) {
+          barTargetsView[i] = 0;
+        }
       }
 
-      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#f7c948";
-      for (let i = 0; i < bars; i++) {
-        let ratio = 0.14;
-        if (!audio.paused) {
-          if (analyser && freqData) {
-            ratio = Math.max(0.14, freqData[i % freqData.length] / 255);
-          } else {
-            ratio = 0.22 + 0.55 * Math.abs(Math.sin(time * 0.0045 + i * 0.48));
-          }
-        } else {
-          ratio = 0.12 + 0.08 * Math.sin(time * 0.002 + i * 0.4);
-        }
-        const bh = Math.max(4, ratio * (h - 6));
+      if (wasmEngine) {
+        wasmEngine.smooth_bars(BAR_COUNT, audio.paused ? 0 : 1, tSec);
+      } else {
+        smoothBarsJS(!audio.paused, tSec);
+      }
+
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#f4a7c5";
+      vizCtx.fillStyle = accent;
+      vizCtx.globalAlpha = audio.paused ? 0.35 : 0.88;
+      for (let i = 0; i < BAR_COUNT; i++) {
+        const bh = Math.max(4, barsView[i] * (h - 6));
         const x = i * (barW + gap);
         const y = (h - bh) / 2;
-        vizCtx.fillStyle = accent;
-        vizCtx.globalAlpha = audio.paused ? 0.35 : 0.85;
         vizCtx.beginPath();
         vizCtx.roundRect(x, y, barW, bh, 3);
         vizCtx.fill();
@@ -424,12 +501,12 @@
   }
 
   function kickIcon(selector, dx) {
-    if (!hasAnime) return;
-    window.anime({
-      targets: `${selector} svg`,
-      translateX: [0, dx, 0],
-      duration: 260,
-      easing: "easeOutQuad"
+    if (reducedMotion) return;
+    document.querySelectorAll(`${selector} svg`).forEach((svg) => {
+      svg.animate(
+        [{ transform: "translateX(0)" }, { transform: `translateX(${dx}px)` }, { transform: "translateX(0)" }],
+        { duration: 240, easing: "ease-out" }
+      );
     });
   }
 
@@ -551,7 +628,7 @@
         pendingSeekRatio = null;
       } else {
         pendingSeekRatio = ratio;
-        if (!audio.src) loadTrack(state.currentIndex, false);
+        if (state.isNewTrack || !audio.src) loadTrack(state.currentIndex, false);
       }
     };
 
@@ -655,11 +732,11 @@
 
   // Theme / Atmosphere Switcher
   function applyTheme(theme) {
-    state.theme = theme;
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem("wavy-theme", theme);
+    state.theme = validThemes.includes(theme) ? theme : "sakura";
+    document.documentElement.dataset.theme = state.theme;
+    localStorage.setItem("wavy-theme", state.theme);
     document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
-      const active = btn.dataset.themeChoice === theme;
+      const active = btn.dataset.themeChoice === state.theme;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-checked", String(active));
     });
@@ -692,13 +769,12 @@
     }
   });
 
-  // Ambient Snow / Starlight Canvas
+  // Ambient Sakura Petals & Starlight Canvas (Rust WASM accelerated)
   function initAmbientCanvas() {
     if (!ambientCanvas || !ambientCtx) return;
     let width = 0;
     let height = 0;
-    const count = 48;
-    const particles = [];
+    let lastTime = 0;
 
     const resize = () => {
       width = ambientCanvas.width = window.innerWidth;
@@ -707,96 +783,124 @@
     resize();
     window.addEventListener("resize", resize);
 
-    for (let i = 0; i < count; i++) {
-      particles.push({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        r: 0.8 + Math.random() * 2.1,
-        vx: -0.25 + Math.random() * 0.5,
-        vy: 0.25 + Math.random() * 0.65,
-        alpha: 0.2 + Math.random() * 0.55
-      });
-    }
+    seedPetals(petalsView, width, height);
+    initWasmEngine(width, height);
 
-    const tick = () => {
-      if (!document.hidden) {
+    const tick = (now) => {
+      if (!lastTime) lastTime = now;
+      const dt = Math.min(0.08, Math.max(0, (now - lastTime) / 1000));
+      lastTime = now;
+
+      if (!document.hidden && !reducedMotion) {
+        const tSec = now * 0.001;
+        if (wasmEngine) {
+          wasmEngine.step_petals(PETAL_COUNT, width, height, dt, tSec);
+        } else {
+          stepPetalsJS(width, height, dt, tSec);
+        }
+
         ambientCtx.clearRect(0, 0, width, height);
-        const color = state.theme === "aurora" ? "246, 198, 120" : state.theme === "midnight" ? "165, 220, 255" : "255, 255, 255";
-        particles.forEach((p) => {
-          p.x += p.vx;
-          p.y += p.vy;
-          if (p.y > height + 8) {
-            p.y = -8;
-            p.x = Math.random() * width;
+        const isSakura = state.theme === "sakura";
+        const rgb = state.theme === "amber" ? "246, 185, 122" : state.theme === "midnight" ? "165, 210, 255" : "244, 182, 208";
+
+        for (let i = 0; i < PETAL_COUNT; i++) {
+          const b = i * PETAL_STRIDE;
+          const x = petalsView[b];
+          const y = petalsView[b + 1];
+          const size = petalsView[b + 4];
+          const angle = petalsView[b + 5];
+          const alpha = petalsView[b + 7];
+
+          ambientCtx.fillStyle = `rgba(${rgb}, ${alpha})`;
+          if (isSakura) {
+            ambientCtx.save();
+            ambientCtx.translate(x, y);
+            ambientCtx.rotate(angle);
+            ambientCtx.beginPath();
+            ambientCtx.ellipse(0, 0, size, size * 0.52, 0, 0, Math.PI * 2);
+            ambientCtx.fill();
+            ambientCtx.restore();
+          } else {
+            ambientCtx.beginPath();
+            ambientCtx.arc(x, y, size * 0.38, 0, Math.PI * 2);
+            ambientCtx.fill();
           }
-          if (p.x > width + 8) p.x = -8;
-          if (p.x < -8) p.x = width + 8;
-          ambientCtx.fillStyle = `rgba(${color}, ${p.alpha})`;
-          ambientCtx.beginPath();
-          ambientCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-          ambientCtx.fill();
-        });
+        }
       }
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   }
 
+  // Lazy Background Video Loader
+  function initLazyBackgroundVideo() {
+    if (!bgVideo || reducedMotion) return;
+    const src = bgVideo.dataset.src;
+    if (!src) return;
+    requestAnimationFrame(() => {
+      bgVideo.src = src;
+      bgVideo.addEventListener(
+        "canplay",
+        () => {
+          bgVideo.classList.add("is-ready");
+          bgVideo.play().catch(() => {});
+        },
+        { once: true }
+      );
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) bgVideo.pause();
+        else if (bgVideo.classList.contains("is-ready")) bgVideo.play().catch(() => {});
+      });
+    });
+  }
+
   // Subtle Backdrop Parallax
   window.addEventListener("pointermove", (e) => {
-    if (!bgStage) return;
+    if (!bgStage || reducedMotion) return;
     const nx = (e.clientX / window.innerWidth - 0.5) * -14;
     const ny = (e.clientY / window.innerHeight - 0.5) * -10;
     bgStage.style.transform = `translate3d(${nx.toFixed(1)}px, ${ny.toFixed(1)}px, 0) scale(1.06)`;
   });
 
-  // Intro Choreography
+  // Fast Native Intro Choreography
   function runIntro() {
     const activeTab = sceneTabs.find((t) => t.classList.contains("is-active"));
     updateNavIndicator(activeTab, true);
 
-    if (!hasAnime) {
+    if (reducedMotion || !curtain || !curtain.animate) {
       if (curtain) curtain.style.display = "none";
       return;
     }
 
-    const profileItems = document.querySelectorAll('[data-scene="profile"] [data-stagger]');
-    window.anime.set(profileItems, { opacity: 0, translateY: 22 });
+    const lineSpan = curtain.querySelector(".curtain-line span");
+    if (lineSpan && lineSpan.animate) {
+      lineSpan.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], {
+        duration: 360,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        fill: "forwards"
+      });
+    }
 
-    const tl = window.anime.timeline();
-    tl.add({
-      targets: ".curtain-line span",
-      scaleX: [0, 1],
-      duration: 520,
-      easing: "easeInOutQuart"
-    })
-      .add({
-        targets: curtain,
-        opacity: [1, 0],
-        duration: 420,
-        easing: "easeOutCubic",
-        complete: () => {
-          if (curtain) curtain.style.display = "none";
-        }
-      })
-      .add(
-        {
-          targets: profileItems,
-          opacity: [0, 1],
-          translateY: [22, 0],
-          duration: 620,
-          delay: window.anime.stagger(75),
-          easing: "cubicBezier(0.22, 1, 0.36, 1)"
-        },
-        "-=260"
-      );
+    const fade = curtain.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 320,
+      delay: 300,
+      easing: "ease-out",
+      fill: "forwards"
+    });
+    fade.onfinish = () => {
+      curtain.style.display = "none";
+    };
+
+    const profileItems = Array.from(document.querySelectorAll('[data-scene="profile"] [data-stagger]'));
+    animateStaggerIn(profileItems);
   }
 
-  // Init
-  loadTrack(0, false);
+  // Init (zero audio network fetch until first user interaction)
+  syncTrackUI();
   renderPlaylist();
   initAnimatedButtons();
   initAmbientCanvas();
+  initLazyBackgroundVideo();
   requestAnimationFrame(renderVisualizer);
   window.addEventListener("resize", () => {
     const activeTab = sceneTabs.find((t) => t.classList.contains("is-active"));

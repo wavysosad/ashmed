@@ -1,24 +1,23 @@
 :root {
   --font-display: "Bricolage Grotesque", sans-serif;
   --font-body: "Be Vietnam Pro", sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 
-  --text-main: #f4f8fc;
-  --text-muted: #c8dcf0;
-  --text-dim: rgba(200, 220, 240, 0.72);
-  --accent: #f7c948;
-  --accent-rgb: 247, 201, 72;
-  --ice: #9fd3f5;
-  --ice-rgb: 159, 211, 245;
+  --text-main: #f8eff4;
+  --text-muted: #e4ced9;
+  --text-dim: rgba(232, 212, 222, 0.74);
+  --accent: #f4a7c5;
+  --accent-rgb: 244, 167, 197;
+  --star-gold: #f7d070;
 
-  --glass-bg: rgba(11, 22, 34, 0.56);
-  --glass-bg-strong: rgba(8, 17, 28, 0.74);
-  --glass-border: rgba(255, 255, 255, 0.16);
-  --glass-border-strong: rgba(255, 255, 255, 0.28);
-  --scrim-top: rgba(10, 28, 46, 0.44);
-  --scrim-mid: rgba(9, 24, 40, 0.52);
-  --scrim-bot: rgba(5, 11, 19, 0.86);
-  --bg-filter: brightness(0.92) saturate(1.06) contrast(1.04);
+  --glass-bg: rgba(14, 10, 19, 0.58);
+  --glass-bg-strong: rgba(10, 7, 15, 0.76);
+  --glass-border: rgba(255, 232, 242, 0.16);
+  --glass-border-strong: rgba(255, 232, 242, 0.28);
+  --scrim-top: rgba(10, 7, 15, 0.42);
+  --scrim-mid: rgba(12, 8, 17, 0.56);
+  --scrim-bot: rgba(6, 5, 10, 0.88);
+  --bg-filter: brightness(0.9) saturate(1.08) contrast(1.04);
 
   --radius-lg: 24px;
   --radius-md: 16px;
@@ -27,29 +26,27 @@
 }
 
 html[data-theme="midnight"] {
-  --text-muted: #c2d2ea;
-  --accent: #7dd3fc;
-  --accent-rgb: 125, 211, 252;
-  --glass-bg: rgba(7, 12, 22, 0.68);
-  --glass-bg-strong: rgba(5, 9, 17, 0.84);
-  --scrim-top: rgba(5, 10, 22, 0.66);
-  --scrim-mid: rgba(7, 13, 28, 0.72);
-  --scrim-bot: rgba(3, 6, 14, 0.92);
-  --bg-filter: brightness(0.62) saturate(0.82) hue-rotate(8deg) contrast(1.1);
+  --text-muted: #c8d6ec;
+  --accent: #93c5fd;
+  --accent-rgb: 147, 197, 253;
+  --glass-bg: rgba(8, 11, 20, 0.68);
+  --glass-bg-strong: rgba(6, 9, 17, 0.84);
+  --scrim-top: rgba(6, 10, 22, 0.62);
+  --scrim-mid: rgba(8, 12, 26, 0.7);
+  --scrim-bot: rgba(3, 5, 12, 0.92);
+  --bg-filter: brightness(0.76) saturate(0.82) hue-rotate(185deg) contrast(1.08);
 }
 
-html[data-theme="aurora"] {
-  --text-muted: #dbe7f5;
-  --accent: #f6ad55;
-  --accent-rgb: 246, 173, 85;
-  --ice: #8be0d4;
-  --ice-rgb: 139, 224, 212;
-  --glass-bg: rgba(12, 20, 31, 0.62);
-  --glass-bg-strong: rgba(9, 15, 25, 0.8);
-  --scrim-top: rgba(14, 34, 44, 0.52);
-  --scrim-mid: rgba(20, 24, 42, 0.58);
-  --scrim-bot: rgba(7, 10, 18, 0.9);
-  --bg-filter: brightness(0.78) saturate(1.18) hue-rotate(-14deg) contrast(1.06);
+html[data-theme="amber"] {
+  --text-muted: #ead9ca;
+  --accent: #f6b97a;
+  --accent-rgb: 246, 185, 122;
+  --glass-bg: rgba(18, 12, 11, 0.64);
+  --glass-bg-strong: rgba(13, 9, 8, 0.8);
+  --scrim-top: rgba(22, 14, 10, 0.48);
+  --scrim-mid: rgba(18, 11, 10, 0.6);
+  --scrim-bot: rgba(8, 5, 5, 0.9);
+  --bg-filter: brightness(0.84) sepia(0.26) hue-rotate(-16deg) contrast(1.06);
 }
 
 *,
@@ -145,11 +142,25 @@ button {
   position: fixed;
   inset: -4%;
   z-index: 0;
-  background: url("images/bg.jpg") center bottom / cover no-repeat;
+  background: #07060b url("images/bg-sakura.webp") center / cover no-repeat;
   filter: var(--bg-filter);
   transform: scale(1.06);
   transition: filter 0.9s var(--ease-out);
   will-change: transform;
+  overflow: hidden;
+}
+
+#bg-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 1s ease;
+  pointer-events: none;
+}
+
+#bg-video.is-ready {
+  opacity: 1;
 }
 
 #atmosphere-overlay {
@@ -1397,16 +1408,16 @@ body.is-playing .track-item.is-current .eq-bars span:nth-child(3) {
   border: 2px solid rgba(255, 255, 255, 0.4);
 }
 
-.swatch-alpine {
-  background: linear-gradient(135deg, #4f94c4, #f7c948);
+.swatch-sakura {
+  background: linear-gradient(135deg, #2a1829, #f4a7c5);
 }
 
 .swatch-midnight {
-  background: linear-gradient(135deg, #0b162c, #7dd3fc);
+  background: linear-gradient(135deg, #0b162c, #93c5fd);
 }
 
-.swatch-aurora {
-  background: linear-gradient(135deg, #164e63, #f6ad55);
+.swatch-amber {
+  background: linear-gradient(135deg, #2b1812, #f6b97a);
 }
 
 .theme-info {
@@ -1491,7 +1502,13 @@ body.is-playing .track-item.is-current .eq-bars span:nth-child(3) {
   height: 32px;
 }
 
-.mini-toggle svg,
+.mini-toggle svg {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  transition: opacity 0.24s ease, transform 0.28s var(--ease-out);
+}
+
 .mini-open svg {
   width: 14px;
   height: 14px;
