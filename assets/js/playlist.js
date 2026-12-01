@@ -1,5 +1,6 @@
-// Full 39-track playlist preserved from original index.html
+// Full 40-track playlist
 window.WAVY_PLAYLIST = [
+  { name: "Great Little Things (Original Khaen Version)", artist: "Hauxenz", src: "audio/great-little-things.mp3", art: "images/anhalbum.webp" },
   { name: "Winter Day", artist: "Kowbolz", src: "audio/winter-day.mp3", art: "images/anhalbum.webp" },
   { name: "Love Capsule", artist: "wAvy", src: "audio/love-capsule.mp3", art: "images/anhalbum.webp" },
   { name: "Heartless", artist: "Trippykid ft JayT", src: "audio/heartless.mp3", art: "images/anhalbum.webp" },

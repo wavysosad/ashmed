@@ -57,6 +57,7 @@
   // Mini Player & Sakura Neko Mascot
   const miniPlayer = document.getElementById("mini-player");
   const miniSongName = document.getElementById("mini-song-name");
+  const autoplayPrompt = document.getElementById("autoplay-prompt");
   const sakuraNeko = document.getElementById("sakura-neko");
   const nekoFlower = document.getElementById("neko-flower");
   const nekoBurstCanvas = document.getElementById("neko-burst-canvas");
@@ -68,9 +69,6 @@
   const ambientCanvas = document.getElementById("ambient-canvas");
   const ambientCtx = ambientCanvas ? ambientCanvas.getContext("2d") : null;
 
-  let audioCtx = null;
-  let analyser = null;
-  let freqData = null;
   let isScrubbing = false;
   let scrubRatio = 0;
   let pendingSeekRatio = null;
@@ -343,23 +341,7 @@
     }
   }
 
-  // Audio Visualizer setup (safe fallback if Web Audio is blocked)
-  function ensureVisualizer() {
-    if (analyser || (!window.AudioContext && !window.webkitAudioContext)) return;
-    try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new Ctx();
-      const source = audioCtx.createMediaElementSource(audio);
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 64;
-      source.connect(analyser);
-      analyser.connect(audioCtx.destination);
-      freqData = new Uint8Array(analyser.frequencyBinCount);
-    } catch {
-      analyser = null;
-    }
-  }
-
+  // Native <audio> visualizer (avoids AudioContext capture so mobile background/lock-screen audio never suspends)
   function renderVisualizer(time) {
     if (vizCtx && vizCanvas && !document.hidden) {
       const tSec = time * 0.001;
@@ -369,15 +351,8 @@
       const gap = 5;
       const barW = (w - gap * (BAR_COUNT - 1)) / BAR_COUNT;
 
-      if (analyser && freqData && !audio.paused) {
-        analyser.getByteFrequencyData(freqData);
-        for (let i = 0; i < BAR_COUNT; i++) {
-          barTargetsView[i] = Math.max(0.14, freqData[i % freqData.length] / 255);
-        }
-      } else {
-        for (let i = 0; i < BAR_COUNT; i++) {
-          barTargetsView[i] = 0;
-        }
+      for (let i = 0; i < BAR_COUNT; i++) {
+        barTargetsView[i] = 0;
       }
 
       if (wasmEngine) {
@@ -400,6 +375,78 @@
       vizCtx.globalAlpha = 1;
     }
     requestAnimationFrame(renderVisualizer);
+  }
+
+  // MediaSession API for Mobile Lock-Screen & Background Playback Controls
+  let lastMediaPosSync = 0;
+  function updateMediaPositionState() {
+    if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setPositionState !== "function") return;
+    if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: audio.duration,
+        playbackRate: audio.playbackRate || 1,
+        position: Math.min(audio.duration, Math.max(0, audio.currentTime || 0))
+      });
+    } catch {}
+  }
+
+  function syncMediaSession() {
+    if (!("mediaSession" in navigator) || typeof MediaMetadata !== "function") return;
+    const track = playlist[state.currentIndex];
+    if (!track) return;
+    try {
+      const base = window.location.href;
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: track.name,
+        artist: track.artist,
+        album: "wavysosadfromsouthside",
+        artwork: [
+          { src: new URL("images/anhalbum.jpg", base).href, sizes: "512x512", type: "image/jpeg" },
+          { src: new URL("web-app-manifest-192x192.png", base).href, sizes: "192x192", type: "image/png" },
+          { src: new URL("web-app-manifest-512x512.png", base).href, sizes: "512x512", type: "image/png" }
+        ]
+      });
+    } catch {}
+    updateMediaPositionState();
+  }
+
+  function initMediaSessionHandlers() {
+    if (!("mediaSession" in navigator)) return;
+    const handlers = {
+      play: () => playCurrent(),
+      pause: () => audio.pause(),
+      previoustrack: () => prevTrack(),
+      nexttrack: () => nextTrack(false),
+      seekbackward: (details) => {
+        const offset = (details && details.seekOffset) || 10;
+        if (Number.isFinite(audio.duration)) {
+          audio.currentTime = Math.max(0, audio.currentTime - offset);
+          updateMediaPositionState();
+        }
+      },
+      seekforward: (details) => {
+        const offset = (details && details.seekOffset) || 10;
+        if (Number.isFinite(audio.duration)) {
+          audio.currentTime = Math.min(audio.duration, audio.currentTime + offset);
+          updateMediaPositionState();
+        }
+      },
+      seekto: (details) => {
+        if (!details || !Number.isFinite(details.seekTime) || !Number.isFinite(audio.duration)) return;
+        audio.currentTime = Math.min(audio.duration, Math.max(0, details.seekTime));
+        updateMediaPositionState();
+      },
+      stop: () => {
+        audio.pause();
+        audio.currentTime = 0;
+      }
+    };
+    Object.entries(handlers).forEach(([action, fn]) => {
+      try {
+        navigator.mediaSession.setActionHandler(action, fn);
+      } catch {}
+    });
   }
 
   // Track Metadata & Playlist Rendering
@@ -482,6 +529,7 @@
     if (currentTimeEl) currentTimeEl.textContent = "0:00";
     if (durationEl) durationEl.textContent = "0:00";
     syncTrackUI();
+    syncMediaSession();
 
     if (autoplay) {
       playCurrent();
@@ -489,14 +537,11 @@
   }
 
   function playCurrent() {
-    ensureVisualizer();
-    if (audioCtx && audioCtx.state === "suspended") {
-      audioCtx.resume().catch(() => {});
-    }
     if (state.isNewTrack || !audio.src) {
       loadTrack(state.currentIndex, false);
     }
-    audio.play().catch(() => {});
+    syncMediaSession();
+    return audio.play().catch(() => {});
   }
 
   function togglePlay() {
@@ -568,18 +613,25 @@
   audio.addEventListener("play", () => {
     body.classList.add("is-playing");
     if (homeDeckState) homeDeckState.textContent = "Đang Phát";
+    if (autoplayPrompt) autoplayPrompt.hidden = true;
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+    syncMediaSession();
   });
 
   audio.addEventListener("pause", () => {
     body.classList.remove("is-playing");
     if (homeDeckState) homeDeckState.textContent = "Tạm Dừng";
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
   });
 
   const syncDurationUI = () => {
     if (durationEl && Number.isFinite(audio.duration) && audio.duration > 0) {
       durationEl.textContent = formatTime(audio.duration);
+      updateMediaPositionState();
     }
   };
+
+  audio.addEventListener("seeked", updateMediaPositionState);
 
   audio.addEventListener("loadedmetadata", () => {
     syncDurationUI();
@@ -598,6 +650,11 @@
     if (progressThumb) progressThumb.style.left = `${pct}%`;
     if (progressTrack) progressTrack.setAttribute("aria-valuenow", String(Math.round(pct)));
     if (currentTimeEl) currentTimeEl.textContent = formatTime(audio.currentTime);
+    const now = performance.now();
+    if (now - lastMediaPosSync > 4000) {
+      lastMediaPosSync = now;
+      updateMediaPositionState();
+    }
   });
 
   audio.addEventListener("ended", () => nextTrack(true));
@@ -1078,13 +1135,65 @@
     setTimeout(() => triggerFlowerWave(false), 950);
   }
 
-  // Init (zero audio network fetch until first user interaction)
-  syncTrackUI();
+  // Auto-play Track #1 on entry (with clean first-gesture unlock fallback)
+  function initAutoPlay() {
+    if (!playlist.length) return;
+    state.isNewTrack = false;
+    syncTrackUI();
+    syncMediaSession();
+
+    const cleanupUnlock = () => {
+      window.removeEventListener("pointerdown", onFirstGesture, true);
+      window.removeEventListener("touchstart", onFirstGesture, true);
+      window.removeEventListener("keydown", onFirstGesture, true);
+    };
+
+    const onFirstGesture = (e) => {
+      if (e.target && e.target.closest && e.target.closest('[data-action="toggle-play"]')) {
+        cleanupUnlock();
+        return;
+      }
+      if (audio.paused) {
+        playCurrent();
+      }
+      cleanupUnlock();
+    };
+
+    audio.addEventListener(
+      "play",
+      () => {
+        if (autoplayPrompt) autoplayPrompt.hidden = true;
+        cleanupUnlock();
+      },
+      { once: true }
+    );
+
+    if (autoplayPrompt) {
+      autoplayPrompt.addEventListener("click", (e) => {
+        e.stopPropagation();
+        playCurrent();
+      });
+    }
+
+    const p = audio.play();
+    if (p && typeof p.then === "function") {
+      p.catch(() => {
+        if (autoplayPrompt) autoplayPrompt.hidden = false;
+        window.addEventListener("pointerdown", onFirstGesture, { capture: true, passive: true });
+        window.addEventListener("touchstart", onFirstGesture, { capture: true, passive: true });
+        window.addEventListener("keydown", onFirstGesture, { capture: true });
+      });
+    }
+  }
+
+  // Init
+  initMediaSessionHandlers();
   renderPlaylist();
   initAnimatedButtons();
   initAmbientCanvas();
   initBackgroundVideo();
   initSakuraNeko();
+  initAutoPlay();
   requestAnimationFrame(renderVisualizer);
   window.addEventListener("resize", () => {
     const activeTab = sceneTabs.find((t) => t.classList.contains("is-active"));
