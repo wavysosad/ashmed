@@ -54,9 +54,13 @@
   const playlistCountEl = document.getElementById("playlist-count");
   const searchInput = document.getElementById("playlist-search");
 
-  // Mini Player
+  // Mini Player & Sakura Neko Mascot
   const miniPlayer = document.getElementById("mini-player");
   const miniSongName = document.getElementById("mini-song-name");
+  const sakuraNeko = document.getElementById("sakura-neko");
+  const nekoFlower = document.getElementById("neko-flower");
+  const nekoBurstCanvas = document.getElementById("neko-burst-canvas");
+  const nekoBurstCtx = nekoBurstCanvas ? nekoBurstCanvas.getContext("2d") : null;
 
   // Canvas Visualizer & Ambient Petals
   const vizCanvas = document.getElementById("visualizer-canvas");
@@ -198,6 +202,10 @@
     const show = state.currentScene === "about";
     miniPlayer.classList.toggle("is-visible", show);
     miniPlayer.setAttribute("aria-hidden", String(!show));
+    if (sakuraNeko) {
+      sakuraNeko.classList.toggle("is-perched", show);
+      sakuraNeko.classList.toggle("is-music", state.currentScene === "music");
+    }
   }
 
   function animateStaggerIn(elements) {
@@ -894,12 +902,189 @@
     animateStaggerIn(profileItems);
   }
 
+  // Sakura Neko Interactive Flower Wave & Petal Burst
+  function initSakuraNeko() {
+    if (!sakuraNeko || !nekoFlower) return;
+
+    const petalTones = ["251, 207, 232", "249, 168, 212", "255, 228, 238", "244, 143, 177"];
+    const leafTones = ["190, 242, 100", "134, 239, 172", "163, 230, 53", "110, 231, 183"];
+    const burstPetals = [];
+    let burstRafId = 0;
+
+    const resizeBurstCanvas = () => {
+      if (!nekoBurstCanvas || !nekoBurstCtx) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      nekoBurstCanvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+      nekoBurstCanvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+      nekoBurstCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resizeBurstCanvas();
+    window.addEventListener("resize", resizeBurstCanvas);
+
+    const drawNotchedPetal = (ctx, x, y, sz, rot, tilt, rgb, alpha) => {
+      const flip = 0.36 + 0.64 * Math.abs(Math.cos(tilt));
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.scale(1, flip);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = `rgba(${rgb}, 0.92)`;
+      ctx.beginPath();
+      ctx.moveTo(0, sz * 0.52);
+      ctx.bezierCurveTo(-sz * 0.56, sz * 0.28, -sz * 0.54, -sz * 0.42, -sz * 0.14, -sz * 0.56);
+      ctx.lineTo(0, -sz * 0.34);
+      ctx.lineTo(sz * 0.14, -sz * 0.56);
+      ctx.bezierCurveTo(sz * 0.54, -sz * 0.42, sz * 0.56, sz * 0.28, 0, sz * 0.52);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const drawVeinedLeaf = (ctx, x, y, sz, rot, tilt, rgb, alpha) => {
+      const flip = 0.38 + 0.62 * Math.abs(Math.cos(tilt));
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.scale(1, flip);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = `rgba(${rgb}, 0.88)`;
+      ctx.beginPath();
+      ctx.moveTo(-sz * 0.68, 0);
+      ctx.quadraticCurveTo(-sz * 0.12, -sz * 0.44, sz * 0.68, 0);
+      ctx.quadraticCurveTo(-sz * 0.12, sz * 0.44, -sz * 0.68, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.42)";
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(-sz * 0.54, 0);
+      ctx.lineTo(sz * 0.52, 0);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const tickBurst = () => {
+      if (!nekoBurstCtx || document.hidden) {
+        burstRafId = 0;
+        return;
+      }
+      nekoBurstCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      for (let i = burstPetals.length - 1; i >= 0; i--) {
+        const bp = burstPetals[i];
+        bp.vx *= 0.985;
+        bp.vy += 0.045;
+        bp.x += bp.vx + Math.sin(bp.tilt) * 0.45;
+        bp.y += bp.vy;
+        bp.rot += bp.rotSpeed;
+        bp.tilt += bp.tiltSpeed;
+        bp.life -= 0.015;
+        if (bp.life <= 0) {
+          burstPetals.splice(i, 1);
+          continue;
+        }
+        if (bp.isLeaf) drawVeinedLeaf(nekoBurstCtx, bp.x, bp.y, bp.size, bp.rot, bp.tilt, bp.rgb, bp.life * 0.94);
+        else drawNotchedPetal(nekoBurstCtx, bp.x, bp.y, bp.size, bp.rot, bp.tilt, bp.rgb, bp.life * 0.94);
+      }
+      if (burstPetals.length > 0) {
+        burstRafId = requestAnimationFrame(tickBurst);
+      } else {
+        nekoBurstCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        burstRafId = 0;
+      }
+    };
+
+    const spawnFlowerBurst = (bx, by) => {
+      if (!nekoBurstCtx || document.hidden) return;
+      for (let i = 0; i < 11; i++) {
+        if (burstPetals.length >= 42) burstPetals.shift();
+        const ang = -Math.PI * 0.92 + Math.random() * Math.PI * 1.15;
+        const spd = 1.4 + Math.random() * 2.4;
+        const isLeaf = i % 4 === 3;
+        burstPetals.push({
+          x: bx + (Math.random() - 0.5) * 18,
+          y: by + (Math.random() - 0.5) * 14,
+          vx: Math.cos(ang) * spd + 0.35,
+          vy: Math.sin(ang) * spd - 0.6,
+          size: (isLeaf ? 9.5 : 7.5) + Math.random() * 5.5,
+          rot: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 0.11,
+          tilt: Math.random() * Math.PI * 2,
+          tiltSpeed: 0.08 + Math.random() * 0.09,
+          life: 1,
+          isLeaf,
+          rgb: isLeaf ? leafTones[i % leafTones.length] : petalTones[i % petalTones.length]
+        });
+      }
+      if (!burstRafId) burstRafId = requestAnimationFrame(tickBurst);
+    };
+
+    let nekoAnim = null;
+    let flowerAnim = null;
+    let swayDir = 1;
+
+    const triggerFlowerWave = (withBurst = true) => {
+      const d = swayDir;
+      swayDir = -swayDir;
+
+      if (typeof sakuraNeko.animate === "function" && typeof nekoFlower.animate === "function") {
+        try { nekoAnim?.cancel(); } catch {}
+        try { flowerAnim?.cancel(); } catch {}
+
+        sakuraNeko.classList.add("is-waving");
+        sakuraNeko.style.transformOrigin = "50% 94%";
+        nekoFlower.style.transformOrigin = "54.15% 64.23%";
+
+        nekoAnim = sakuraNeko.animate(
+          [
+            { offset: 0.0, transform: "translate3d(0px, 0px, 0) rotate(0deg) scale(1, 1)" },
+            { offset: 0.09, transform: `translate3d(0px, 3px, 0) rotate(${d * -3}deg) scale(1.10, 0.87)` },
+            { offset: 0.22, transform: `translate3d(${d * -10}px, -6px, 0) rotate(${d * -9.5}deg) scale(0.95, 1.08)` },
+            { offset: 0.39, transform: `translate3d(${d * 11}px, -5px, 0) rotate(${d * 9}deg) scale(1.05, 0.95)` },
+            { offset: 0.55, transform: `translate3d(${d * -7.5}px, -3px, 0) rotate(${d * -6.5}deg) scale(0.98, 1.04)` },
+            { offset: 0.7, transform: `translate3d(${d * 5.5}px, -1.5px, 0) rotate(${d * 4.5}deg) scale(1.02, 0.98)` },
+            { offset: 0.84, transform: `translate3d(${d * -2.5}px, 0.5px, 0) rotate(${d * -2}deg) scale(1.01, 0.99)` },
+            { offset: 1.0, transform: "translate3d(0px, 0px, 0) rotate(0deg) scale(1, 1)" }
+          ],
+          { duration: 1220, easing: "cubic-bezier(0.28, 0.84, 0.42, 1)", fill: "none" }
+        );
+
+        flowerAnim = nekoFlower.animate(
+          [
+            { offset: 0.0, transform: "rotate(0deg) scale(1, 1)" },
+            { offset: 0.11, transform: `rotate(${d * -12}deg) scale(1.05, 0.96)` },
+            { offset: 0.26, transform: `rotate(${d * -26}deg) scale(1.07, 1.04)` },
+            { offset: 0.43, transform: `rotate(${d * 25}deg) scale(1.06, 1.04)` },
+            { offset: 0.59, transform: `rotate(${d * -19}deg) scale(1.04, 1.02)` },
+            { offset: 0.74, transform: `rotate(${d * 13}deg) scale(1.02, 1.01)` },
+            { offset: 0.87, transform: `rotate(${d * -6}deg) scale(1.01, 1)` },
+            { offset: 0.94, transform: `rotate(${d * 2.5}deg) scale(1, 1)` },
+            { offset: 1.0, transform: "rotate(0deg) scale(1, 1)" }
+          ],
+          { duration: 1280, easing: "cubic-bezier(0.28, 0.84, 0.42, 1)", fill: "none" }
+        );
+
+        flowerAnim.onfinish = () => sakuraNeko.classList.remove("is-waving");
+      }
+
+      if (withBurst) {
+        const pr = sakuraNeko.getBoundingClientRect();
+        if (pr.width > 0 && pr.height > 0) {
+          spawnFlowerBurst(pr.left + pr.width * 0.72, pr.top + pr.height * 0.34);
+        }
+      }
+    };
+
+    sakuraNeko.addEventListener("click", () => triggerFlowerWave(true));
+    setTimeout(() => triggerFlowerWave(false), 950);
+  }
+
   // Init (zero audio network fetch until first user interaction)
   syncTrackUI();
   renderPlaylist();
   initAnimatedButtons();
   initAmbientCanvas();
   initBackgroundVideo();
+  initSakuraNeko();
   requestAnimationFrame(renderVisualizer);
   window.addEventListener("resize", () => {
     const activeTab = sceneTabs.find((t) => t.classList.contains("is-active"));
