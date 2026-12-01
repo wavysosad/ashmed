@@ -834,23 +834,25 @@
 
   // Lazy Background Video Loader
   function initLazyBackgroundVideo() {
-    if (!bgVideo || reducedMotion) return;
+    if (!bgVideo) return;
     const src = bgVideo.dataset.src;
     if (!src) return;
-    requestAnimationFrame(() => {
+    const attach = () => {
       bgVideo.src = src;
-      bgVideo.addEventListener(
-        "canplay",
-        () => {
-          bgVideo.classList.add("is-ready");
-          bgVideo.play().catch(() => {});
-        },
-        { once: true }
-      );
-      document.addEventListener("visibilitychange", () => {
-        if (document.hidden) bgVideo.pause();
-        else if (bgVideo.classList.contains("is-ready")) bgVideo.play().catch(() => {});
-      });
+      bgVideo.muted = true;
+      bgVideo.playsInline = true;
+      bgVideo.load();
+      const markReady = () => {
+        bgVideo.classList.add("is-ready");
+        bgVideo.play().catch(() => {});
+      };
+      if (bgVideo.readyState >= 2) markReady();
+      else bgVideo.addEventListener("loadeddata", markReady, { once: true });
+    };
+    setTimeout(attach, 60);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) bgVideo.pause();
+      else if (bgVideo.classList.contains("is-ready")) bgVideo.play().catch(() => {});
     });
   }
 
