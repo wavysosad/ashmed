@@ -670,20 +670,13 @@ body.is-playing .audio-live-dot {
 .vinyl-disc {
   position: relative;
   border-radius: 50%;
-  background: radial-gradient(circle at center, #14181f 34%, #090b0f 35%, #161b24 52%, #0a0d12 72%, #19202b 100%);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  background:
+    conic-gradient(from 0deg, rgba(255, 255, 255, 0.14) 0deg 18deg, transparent 28deg 180deg, rgba(255, 255, 255, 0.1) 180deg 198deg, transparent 208deg 360deg),
+    radial-gradient(circle at center, #14181f 34%, #090b0f 35%, #161b24 52%, #0a0d12 72%, #19202b 100%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   display: grid;
   place-items: center;
-  animation: spinDisc 16s linear infinite;
-  animation-play-state: paused;
-}
-
-body.is-playing .vinyl-disc {
-  animation-play-state: running;
-}
-
-@keyframes spinDisc {
-  to { transform: rotate(360deg); }
+  will-change: transform;
 }
 
 .vinyl-disc.is-home {
@@ -963,6 +956,12 @@ body.is-playing .tonearm {
   touch-action: none;
 }
 
+.progress-track::before {
+  content: "";
+  position: absolute;
+  inset: -11px 0;
+}
+
 .progress-fill {
   height: 100%;
   width: 0%;
@@ -980,14 +979,17 @@ body.is-playing .tonearm {
   border-radius: 50%;
   background: #ffffff;
   border: 2px solid var(--accent);
-  transform: translate(-50%, -50%) scale(0);
-  transition: transform 0.2s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  transform: translate(-50%, -50%) scale(0.85);
+  opacity: 0.92;
+  transition: transform 0.2s ease, opacity 0.2s ease;
   pointer-events: none;
 }
 
 .progress-track:hover .progress-thumb,
 .progress-track.is-scrubbing .progress-thumb {
-  transform: translate(-50%, -50%) scale(1);
+  transform: translate(-50%, -50%) scale(1.18);
+  opacity: 1;
 }
 
 .progress-tooltip {

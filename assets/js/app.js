@@ -30,12 +30,14 @@
   const homeAlbumArt = document.getElementById("home-album-art");
   const homeSongName = document.getElementById("home-song-name");
   const homeArtistName = document.getElementById("home-artist-name");
+  const homeVinylDisc = document.getElementById("home-vinyl-disc");
 
   // Studio Player
   const studioTrackIndex = document.getElementById("studio-track-index");
   const studioAlbumArt = document.getElementById("studio-album-art");
   const studioSongName = document.getElementById("studio-song-name");
   const studioArtistName = document.getElementById("studio-artist-name");
+  const studioVinylDisc = document.getElementById("studio-vinyl-disc");
   const progressTrack = document.getElementById("progress-track");
   const progressFill = document.getElementById("progress-fill");
   const progressThumb = document.getElementById("progress-thumb");
@@ -63,6 +65,30 @@
   let audioCtx = null;
   let analyser = null;
   let freqData = null;
+  let isScrubbing = false;
+  let scrubRatio = 0;
+  let pendingSeekRatio = null;
+  let discAngle = 0;
+  let discVelocity = 0;
+  let lastDiscTime = 0;
+
+  function tickVinylSpin(now) {
+    if (!lastDiscTime) lastDiscTime = now;
+    const dt = Math.min(0.1, Math.max(0, (now - lastDiscTime) / 1000));
+    lastDiscTime = now;
+
+    const targetVel = !audio.paused && !audio.ended ? 28 : 0;
+    discVelocity += (targetVel - discVelocity) * Math.min(1, dt * 5);
+
+    if (discVelocity > 0.05) {
+      discAngle = (discAngle + discVelocity * dt) % 360;
+      const rot = `rotate(${discAngle.toFixed(2)}deg)`;
+      if (homeVinylDisc) homeVinylDisc.style.transform = rot;
+      if (studioVinylDisc) studioVinylDisc.style.transform = rot;
+    }
+    requestAnimationFrame(tickVinylSpin);
+  }
+  requestAnimationFrame(tickVinylSpin);
 
   function formatTime(sec) {
     if (!Number.isFinite(sec) || sec < 0) return "0:00";
@@ -466,12 +492,24 @@
     if (homeDeckState) homeDeckState.textContent = "Tạm Dừng";
   });
 
+  const syncDurationUI = () => {
+    if (durationEl && Number.isFinite(audio.duration) && audio.duration > 0) {
+      durationEl.textContent = formatTime(audio.duration);
+    }
+  };
+
   audio.addEventListener("loadedmetadata", () => {
-    if (durationEl) durationEl.textContent = formatTime(audio.duration);
+    syncDurationUI();
+    if (pendingSeekRatio !== null && Number.isFinite(audio.duration) && audio.duration > 0) {
+      audio.currentTime = pendingSeekRatio * audio.duration;
+      pendingSeekRatio = null;
+    }
   });
+  audio.addEventListener("durationchange", syncDurationUI);
+  audio.addEventListener("canplay", syncDurationUI);
 
   audio.addEventListener("timeupdate", () => {
-    if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    if (isScrubbing || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
     const pct = (audio.currentTime / audio.duration) * 100;
     if (progressFill) progressFill.style.width = `${pct}%`;
     if (progressThumb) progressThumb.style.left = `${pct}%`;
@@ -483,31 +521,90 @@
 
   // Progress Bar Scrubbing
   if (progressTrack) {
-    let scrubbing = false;
     const getRatio = (clientX) => {
       const rect = progressTrack.getBoundingClientRect();
+      if (rect.width <= 0) return 0;
       return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     };
-    const updateHover = (clientX) => {
-      const ratio = getRatio(clientX);
-      if (progressTooltip && Number.isFinite(audio.duration)) {
-        progressTooltip.style.left = `${ratio * 100}%`;
-        progressTooltip.textContent = formatTime(ratio * audio.duration);
-      }
-      if (scrubbing && Number.isFinite(audio.duration)) {
-        audio.currentTime = ratio * audio.duration;
+
+    const applyVisualProgress = (ratio) => {
+      const pct = ratio * 100;
+      if (progressFill) progressFill.style.width = `${pct}%`;
+      if (progressThumb) progressThumb.style.left = `${pct}%`;
+      progressTrack.setAttribute("aria-valuenow", String(Math.round(pct)));
+      if (currentTimeEl && Number.isFinite(audio.duration) && audio.duration > 0) {
+        currentTimeEl.textContent = formatTime(ratio * audio.duration);
       }
     };
+
+    const updateTooltip = (ratio) => {
+      if (!progressTooltip) return;
+      progressTooltip.style.left = `${ratio * 100}%`;
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        progressTooltip.textContent = formatTime(ratio * audio.duration);
+      }
+    };
+
+    const commitSeek = (ratio) => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        audio.currentTime = ratio * audio.duration;
+        pendingSeekRatio = null;
+      } else {
+        pendingSeekRatio = ratio;
+        if (!audio.src) loadTrack(state.currentIndex, false);
+      }
+    };
+
     progressTrack.addEventListener("pointerdown", (e) => {
-      scrubbing = true;
+      e.preventDefault();
+      isScrubbing = true;
       progressTrack.classList.add("is-scrubbing");
       progressTrack.setPointerCapture(e.pointerId);
-      updateHover(e.clientX);
+      scrubRatio = getRatio(e.clientX);
+      applyVisualProgress(scrubRatio);
+      updateTooltip(scrubRatio);
     });
-    progressTrack.addEventListener("pointermove", (e) => updateHover(e.clientX));
-    progressTrack.addEventListener("pointerup", () => {
-      scrubbing = false;
+
+    progressTrack.addEventListener("pointermove", (e) => {
+      const ratio = getRatio(e.clientX);
+      updateTooltip(ratio);
+      if (isScrubbing) {
+        scrubRatio = ratio;
+        applyVisualProgress(scrubRatio);
+      }
+    });
+
+    const endScrub = (e) => {
+      if (!isScrubbing) return;
+      isScrubbing = false;
       progressTrack.classList.remove("is-scrubbing");
+      if (e && progressTrack.hasPointerCapture && progressTrack.hasPointerCapture(e.pointerId)) {
+        progressTrack.releasePointerCapture(e.pointerId);
+      }
+      commitSeek(scrubRatio);
+    };
+
+    progressTrack.addEventListener("pointerup", endScrub);
+    progressTrack.addEventListener("pointercancel", () => {
+      isScrubbing = false;
+      progressTrack.classList.remove("is-scrubbing");
+    });
+    progressTrack.addEventListener("lostpointercapture", () => {
+      isScrubbing = false;
+      progressTrack.classList.remove("is-scrubbing");
+    });
+
+    progressTrack.addEventListener("keydown", (e) => {
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        e.stopPropagation();
+        audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        e.stopPropagation();
+        audio.currentTime = Math.max(0, audio.currentTime - 5);
+      }
     });
   }
 
