@@ -1,6 +1,5 @@
 (() => {
   const playlist = Array.isArray(window.WAVY_PLAYLIST) ? window.WAVY_PLAYLIST : [];
-  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const savedTheme = localStorage.getItem("wavy-theme");
   const validThemes = ["sakura", "midnight", "amber"];
@@ -178,7 +177,7 @@
     if (!targetTab || !navIndicator) return;
     const x = targetTab.offsetLeft - 5;
     const w = targetTab.offsetWidth;
-    if (immediate || reducedMotion) {
+    if (immediate) {
       navIndicator.style.transform = `translateX(${x}px)`;
       navIndicator.style.width = `${w}px`;
       return;
@@ -250,7 +249,7 @@
       updateMiniPlayerVisibility();
     };
 
-    if (reducedMotion || !outPanel.animate) {
+    if (!outPanel.animate) {
       outPanel.hidden = true;
       outPanel.classList.remove("is-active");
       inPanel.hidden = false;
@@ -501,7 +500,6 @@
   }
 
   function kickIcon(selector, dx) {
-    if (reducedMotion) return;
     document.querySelectorAll(`${selector} svg`).forEach((svg) => {
       svg.animate(
         [{ transform: "translateX(0)" }, { transform: `translateX(${dx}px)` }, { transform: "translateX(0)" }],
@@ -791,7 +789,7 @@
       const dt = Math.min(0.08, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
 
-      if (!document.hidden && !reducedMotion) {
+      if (!document.hidden) {
         const tSec = now * 0.001;
         if (wasmEngine) {
           wasmEngine.step_petals(PETAL_COUNT, width, height, dt, tSec);
@@ -832,33 +830,32 @@
     requestAnimationFrame(tick);
   }
 
-  // Lazy Background Video Loader
-  function initLazyBackgroundVideo() {
+  // Background Video Autoplay
+  function initBackgroundVideo() {
     if (!bgVideo) return;
-    const src = bgVideo.dataset.src;
-    if (!src) return;
-    const attach = () => {
-      bgVideo.src = src;
-      bgVideo.muted = true;
-      bgVideo.playsInline = true;
-      bgVideo.load();
-      const markReady = () => {
-        bgVideo.classList.add("is-ready");
-        bgVideo.play().catch(() => {});
-      };
-      if (bgVideo.readyState >= 2) markReady();
-      else bgVideo.addEventListener("loadeddata", markReady, { once: true });
+    bgVideo.muted = true;
+    bgVideo.defaultMuted = true;
+    bgVideo.loop = true;
+    bgVideo.playsInline = true;
+
+    const tryPlay = () => {
+      bgVideo.play().catch(() => {});
     };
-    setTimeout(attach, 60);
+
+    tryPlay();
+    bgVideo.addEventListener("loadeddata", tryPlay, { once: true });
+    bgVideo.addEventListener("canplay", tryPlay, { once: true });
+    window.addEventListener("pointerdown", tryPlay, { once: true });
+
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) bgVideo.pause();
-      else if (bgVideo.classList.contains("is-ready")) bgVideo.play().catch(() => {});
+      else tryPlay();
     });
   }
 
   // Subtle Backdrop Parallax
   window.addEventListener("pointermove", (e) => {
-    if (!bgStage || reducedMotion) return;
+    if (!bgStage) return;
     const nx = (e.clientX / window.innerWidth - 0.5) * -14;
     const ny = (e.clientY / window.innerHeight - 0.5) * -10;
     bgStage.style.transform = `translate3d(${nx.toFixed(1)}px, ${ny.toFixed(1)}px, 0) scale(1.06)`;
@@ -869,7 +866,7 @@
     const activeTab = sceneTabs.find((t) => t.classList.contains("is-active"));
     updateNavIndicator(activeTab, true);
 
-    if (reducedMotion || !curtain || !curtain.animate) {
+    if (!curtain || !curtain.animate) {
       if (curtain) curtain.style.display = "none";
       return;
     }
@@ -902,7 +899,7 @@
   renderPlaylist();
   initAnimatedButtons();
   initAmbientCanvas();
-  initLazyBackgroundVideo();
+  initBackgroundVideo();
   requestAnimationFrame(renderVisualizer);
   window.addEventListener("resize", () => {
     const activeTab = sceneTabs.find((t) => t.classList.contains("is-active"));

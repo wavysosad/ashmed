@@ -154,13 +154,8 @@ button {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0;
-  transition: opacity 1s ease;
-  pointer-events: none;
-}
-
-#bg-video.is-ready {
   opacity: 1;
+  pointer-events: none;
 }
 
 #atmosphere-overlay {
@@ -1560,15 +1555,5 @@ body.is-playing .track-item.is-current .eq-bars span:nth-child(3) {
   .bottom-bar {
     flex-direction: column;
     text-align: center;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
   }
 }
