@@ -1113,7 +1113,7 @@ body.is-playing .tonearm {
   padding: 22px;
   display: flex;
   flex-direction: column;
-  max-height: 560px;
+  max-height: 500px;
 }
 
 .playlist-head {
@@ -1513,6 +1513,114 @@ body.is-playing .track-item.is-current .eq-bars span:nth-child(3) {
   height: 14px;
 }
 
+/* Sakura Neko Chibi Mascot & Flower Wave Rig */
+#neko-burst-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 35;
+  pointer-events: none;
+}
+
+.sakura-neko {
+  position: fixed;
+  right: 24px;
+  bottom: 18px;
+  z-index: 30;
+  width: 140px;
+  height: 112px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  user-select: none;
+  transform-origin: 50% 94%;
+  will-change: transform;
+  filter: drop-shadow(0 8px 18px rgba(7, 2, 16, 0.65));
+  transition: bottom 0.42s var(--ease-out), right 0.42s var(--ease-out), filter 0.25s ease;
+}
+
+.sakura-neko.is-perched {
+  bottom: 62px;
+  right: 32px;
+}
+
+.sakura-neko.is-music {
+  bottom: 12px;
+  right: 16px;
+  width: 112px;
+  height: 90px;
+}
+
+.sakura-neko:hover {
+  filter: drop-shadow(0 10px 22px rgba(var(--accent-rgb), 0.58));
+}
+
+.neko-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.neko-body {
+  z-index: 1;
+}
+
+.neko-flower {
+  z-index: 2;
+  transform-origin: 54.15% 64.23%;
+  will-change: transform;
+  animation: nekoFlowerIdle 3.2s ease-in-out infinite;
+}
+
+body.is-playing .neko-flower {
+  animation-duration: 2.2s;
+}
+
+.sakura-neko.is-waving .neko-flower {
+  animation: none;
+}
+
+.neko-paw {
+  z-index: 3;
+}
+
+@keyframes nekoFlowerIdle {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(5deg); }
+}
+
+.neko-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%) translateY(4px);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border-strong);
+  backdrop-filter: blur(12px);
+  font-size: 0.72rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-main);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s var(--ease-out);
+}
+
+.sakura-neko:hover .neko-hint,
+.sakura-neko:focus-visible .neko-hint {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
 /* Responsive */
 @media (max-width: 960px) {
   .profile-grid,
@@ -1559,5 +1667,28 @@ body.is-playing .track-item.is-current .eq-bars span:nth-child(3) {
   .bottom-bar {
     flex-direction: column;
     text-align: center;
+  }
+
+  .sakura-neko {
+    width: 96px;
+    height: 77px;
+    right: 12px;
+    bottom: 14px;
+  }
+
+  .sakura-neko.is-perched {
+    bottom: 68px;
+    right: 14px;
+  }
+
+  .sakura-neko.is-music {
+    width: 96px;
+    height: 77px;
+    right: 12px;
+    bottom: 14px;
+  }
+
+  .neko-hint {
+    display: none;
   }
 }
