@@ -3,14 +3,20 @@
 
   const savedTheme = localStorage.getItem("wavy-theme");
   const validThemes = ["sakura", "midnight", "amber"];
+  const SC_PLAYLIST_URL = "https://soundcloud.com/z-o-661545671/sets/waurkgttrtxi";
   const state = {
     currentScene: "profile",
     isTransitioning: false,
     currentIndex: 0,
     isNewTrack: true,
+    isPlaying: false,
     isShuffle: false,
     repeatMode: "off",
+    activeCategory: "all",
     searchQuery: "",
+    scReady: false,
+    scDurationSec: 0,
+    scCurrentSec: 0,
     theme: validThemes.includes(savedTheme) ? savedTheme : "sakura"
   };
 
@@ -53,6 +59,13 @@
   const trackListEl = document.getElementById("track-list");
   const playlistCountEl = document.getElementById("playlist-count");
   const searchInput = document.getElementById("playlist-search");
+  const scFrame = document.getElementById("sc-widget-frame");
+  const scSourceLink = document.getElementById("sc-source-link");
+  const playlistTabs = Array.from(document.querySelectorAll(".playlist-tab"));
+  const countAllEl = document.getElementById("count-all");
+  const countVnEl = document.getElementById("count-vn");
+  const countEnEl = document.getElementById("count-en");
+  let scWidget = null;
 
   // Mini Player & Sakura Neko Mascot
   const miniPlayer = document.getElementById("mini-player");
@@ -151,7 +164,7 @@
     const dt = Math.min(0.1, Math.max(0, (now - lastDiscTime) / 1000));
     lastDiscTime = now;
 
-    const targetVel = !audio.paused && !audio.ended ? 28 : 0;
+    const targetVel = state.isPlaying ? 28 : 0;
     discVelocity += (targetVel - discVelocity) * Math.min(1, dt * 5);
 
     if (discVelocity > 0.05) {
@@ -356,14 +369,14 @@
       }
 
       if (wasmEngine) {
-        wasmEngine.smooth_bars(BAR_COUNT, audio.paused ? 0 : 1, tSec);
+        wasmEngine.smooth_bars(BAR_COUNT, state.isPlaying ? 1 : 0, tSec);
       } else {
-        smoothBarsJS(!audio.paused, tSec);
+        smoothBarsJS(state.isPlaying, tSec);
       }
 
       const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#f4a7c5";
       vizCtx.fillStyle = accent;
-      vizCtx.globalAlpha = audio.paused ? 0.35 : 0.88;
+      vizCtx.globalAlpha = state.isPlaying ? 0.88 : 0.35;
       for (let i = 0; i < BAR_COUNT; i++) {
         const bh = Math.max(4, barsView[i] * (h - 6));
         const x = i * (barW + gap);
@@ -449,7 +462,57 @@
     });
   }
 
-  // Track Metadata & Playlist Rendering
+  // Track Metadata, Category Filtering & Dual-Engine Playback
+  function isCurrentSc() {
+    const track = playlist[state.currentIndex];
+    return Boolean(track && track.source === "sc");
+  }
+
+  function getActiveDuration() {
+    return isCurrentSc() ? state.scDurationSec : (Number.isFinite(audio.duration) ? audio.duration : 0);
+  }
+
+  function getActiveCurrentTime() {
+    return isCurrentSc() ? state.scCurrentSec : (Number.isFinite(audio.currentTime) ? audio.currentTime : 0);
+  }
+
+  function classifyCategory(title, artist) {
+    const text = `${title || ""} ${artist || ""}`.toLowerCase();
+    if (/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/.test(text)) {
+      return "vn";
+    }
+    const vnKeywords = [
+      "hexkios", "thienan", "godchaos", "kiddi", "southly", "bluebby", "feetz", "uzi", "hoo", "wavy",
+      "bry", "spicydakid", "x2lee", "cupid", "diego", "dewie", "sikifu", "notchaos", "ashchoii", "kieixi",
+      "loki", "3ht", "hor6", "zaros", "youngzaki", "obito", "low g", "mck", "tlinh", "wxrdie", "vsoul",
+      "bray", "andree", "khói", "dat g", "domic", "younghao", "minh", "anh", "em", "yeu", "buon", "dem",
+      "mua", "gio", "tinh", "suy nghi", "sai lam", "trang giay", "ben kia", "ket noi", "tan vo", "het"
+    ];
+    if (vnKeywords.some((kw) => text.includes(kw))) return "vn";
+    if (/\b(slowed|sped up|remix|ver|feat|ft\.|w\/)\b/i.test(text) && /^[a-z0-9\s\-_.,'"()!&*#/+:]+$/i.test(text)) {
+      return "en";
+    }
+    return /^[a-z0-9\s\-_.,'"()!&*#/+:]+$/i.test(text) && text.split(/\s+/).length >= 2 ? "en" : "vn";
+  }
+
+  function getCategoryIndices(category = state.activeCategory) {
+    const indices = [];
+    playlist.forEach((track, idx) => {
+      if (category === "all" || track.category === category) indices.push(idx);
+    });
+    return indices;
+  }
+
+  function updateCategoryCounts() {
+    const vnCount = playlist.filter((t) => t.category === "vn").length;
+    const enCount = playlist.filter((t) => t.category === "en").length;
+    if (countAllEl) countAllEl.textContent = String(playlist.length);
+    if (countVnEl) countVnEl.textContent = String(vnCount);
+    if (countEnEl) countEnEl.textContent = String(enCount);
+    const ctaFront = document.querySelector('.btn-shimmer[data-scene-target="music"] .label-front');
+    if (ctaFront) ctaFront.textContent = `Nghe list nhạc · ${playlist.length} bài`;
+  }
+
   function syncTrackUI() {
     const track = playlist[state.currentIndex];
     if (!track) return;
@@ -463,6 +526,7 @@
     if (studioArtistName) studioArtistName.textContent = track.artist;
     if (homeAlbumArt) homeAlbumArt.src = track.art;
     if (studioAlbumArt) studioAlbumArt.src = track.art;
+    if (scSourceLink) scSourceLink.href = track.permalink || SC_PLAYLIST_URL;
 
     document.querySelectorAll(".track-item").forEach((btn) => {
       const isCurr = Number(btn.dataset.index) === state.currentIndex;
@@ -476,7 +540,11 @@
     const q = state.searchQuery.trim().toLowerCase();
     const filtered = playlist
       .map((track, index) => ({ track, index }))
-      .filter(({ track }) => !q || track.name.toLowerCase().includes(q) || track.artist.toLowerCase().includes(q));
+      .filter(({ track }) => {
+        const matchCat = state.activeCategory === "all" || track.category === state.activeCategory;
+        const matchQuery = !q || track.name.toLowerCase().includes(q) || track.artist.toLowerCase().includes(q);
+        return matchCat && matchQuery;
+      });
 
     if (playlistCountEl) playlistCountEl.textContent = String(filtered.length);
     trackListEl.innerHTML = "";
@@ -517,26 +585,60 @@
     trackListEl.appendChild(frag);
   }
 
+  function setPlayingUI(playing) {
+    state.isPlaying = playing;
+    body.classList.toggle("is-playing", playing);
+    if (homeDeckState) homeDeckState.textContent = playing ? "Đang Phát" : "Tạm Dừng";
+    if (playing && autoplayPrompt) autoplayPrompt.hidden = true;
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+    }
+  }
+
   function loadTrack(index, autoplay = false) {
     if (!playlist.length) return;
     state.currentIndex = (index + playlist.length) % playlist.length;
     const track = playlist[state.currentIndex];
     state.isNewTrack = false;
-    audio.src = safeAudioSrc(track.src);
-    audio.load();
+    state.scCurrentSec = 0;
+    state.scDurationSec = track.durationSec || 0;
+
     if (progressFill) progressFill.style.width = "0%";
     if (progressThumb) progressThumb.style.left = "0%";
     if (currentTimeEl) currentTimeEl.textContent = "0:00";
-    if (durationEl) durationEl.textContent = "0:00";
+    if (durationEl) durationEl.textContent = state.scDurationSec > 0 ? formatTime(state.scDurationSec) : "0:00";
+
+    if (track.source === "sc") {
+      if (!audio.paused) audio.pause();
+      if (scWidget && state.scReady) {
+        scWidget.skip(track.scIndex);
+        scWidget.setVolume(audio.muted ? 0 : Math.round(audio.volume * 100));
+        if (autoplay) scWidget.play();
+      }
+    } else {
+      if (scWidget && state.scReady) scWidget.pause();
+      audio.src = safeAudioSrc(track.src);
+      audio.load();
+      if (autoplay) playCurrent();
+    }
+
     syncTrackUI();
     syncMediaSession();
-
-    if (autoplay) {
-      playCurrent();
-    }
   }
 
   function playCurrent() {
+    const track = playlist[state.currentIndex];
+    if (!track) return Promise.resolve();
+    if (track.source === "sc") {
+      if (!audio.paused) audio.pause();
+      if (scWidget && state.scReady) {
+        scWidget.setVolume(audio.muted ? 0 : Math.round(audio.volume * 100));
+        scWidget.play();
+      }
+      syncMediaSession();
+      return Promise.resolve();
+    }
+    if (scWidget && state.scReady) scWidget.pause();
     if (state.isNewTrack || !audio.src) {
       loadTrack(state.currentIndex, false);
     }
@@ -545,10 +647,14 @@
   }
 
   function togglePlay() {
-    if (audio.paused) {
-      playCurrent();
+    if (state.isPlaying) {
+      if (isCurrentSc()) {
+        if (scWidget && state.scReady) scWidget.pause();
+      } else {
+        audio.pause();
+      }
     } else {
-      audio.pause();
+      playCurrent();
     }
   }
 
@@ -563,34 +669,51 @@
 
   function nextTrack(fromEnded = false) {
     if (fromEnded && state.repeatMode === "one") {
-      audio.currentTime = 0;
-      playCurrent();
+      if (isCurrentSc() && scWidget && state.scReady) {
+        scWidget.seekTo(0);
+        scWidget.play();
+      } else {
+        audio.currentTime = 0;
+        playCurrent();
+      }
       return;
     }
-    let nextIdx = state.currentIndex + 1;
-    if (state.isShuffle && playlist.length > 1) {
+    const pool = getCategoryIndices();
+    const list = pool.length ? pool : playlist.map((_, i) => i);
+    const pos = list.indexOf(state.currentIndex);
+    let nextIdx;
+
+    if (state.isShuffle && list.length > 1) {
       do {
-        nextIdx = Math.floor(Math.random() * playlist.length);
+        nextIdx = list[Math.floor(Math.random() * list.length)];
       } while (nextIdx === state.currentIndex);
-    } else if (nextIdx >= playlist.length) {
+    } else if (pos === -1) {
+      nextIdx = list[0];
+    } else if (pos + 1 >= list.length) {
       if (fromEnded && state.repeatMode === "off") {
-        audio.pause();
-        audio.currentTime = 0;
+        setPlayingUI(false);
         return;
       }
-      nextIdx = 0;
+      nextIdx = list[0];
+    } else {
+      nextIdx = list[pos + 1];
     }
     kickIcon(".btn-next", 5);
     loadTrack(nextIdx, true);
   }
 
   function prevTrack() {
-    if (audio.currentTime > 3) {
-      audio.currentTime = 0;
+    if (getActiveCurrentTime() > 3) {
+      if (isCurrentSc() && scWidget && state.scReady) scWidget.seekTo(0);
+      else audio.currentTime = 0;
       return;
     }
+    const pool = getCategoryIndices();
+    const list = pool.length ? pool : playlist.map((_, i) => i);
+    const pos = list.indexOf(state.currentIndex);
+    const prevIdx = pos <= 0 ? list[list.length - 1] : list[pos - 1];
     kickIcon(".btn-prev", -5);
-    loadTrack(state.currentIndex - 1, true);
+    loadTrack(prevIdx, true);
   }
 
   function updateVolumeUI() {
@@ -604,6 +727,9 @@
       const pct = Math.round(vol * 100);
       volumeSlider.style.background = `linear-gradient(to right, var(--accent) ${pct}%, rgba(255, 255, 255, 0.2) ${pct}%)`;
     }
+    if (scWidget && state.scReady) {
+      scWidget.setVolume(Math.round(vol * 100));
+    }
   }
 
   // Audio Events
@@ -611,20 +737,18 @@
   updateVolumeUI();
 
   audio.addEventListener("play", () => {
-    body.classList.add("is-playing");
-    if (homeDeckState) homeDeckState.textContent = "Đang Phát";
-    if (autoplayPrompt) autoplayPrompt.hidden = true;
-    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+    if (isCurrentSc()) return;
+    setPlayingUI(true);
     syncMediaSession();
   });
 
   audio.addEventListener("pause", () => {
-    body.classList.remove("is-playing");
-    if (homeDeckState) homeDeckState.textContent = "Tạm Dừng";
-    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
+    if (isCurrentSc()) return;
+    setPlayingUI(false);
   });
 
   const syncDurationUI = () => {
+    if (isCurrentSc()) return;
     if (durationEl && Number.isFinite(audio.duration) && audio.duration > 0) {
       durationEl.textContent = formatTime(audio.duration);
       updateMediaPositionState();
@@ -634,6 +758,7 @@
   audio.addEventListener("seeked", updateMediaPositionState);
 
   audio.addEventListener("loadedmetadata", () => {
+    if (isCurrentSc()) return;
     syncDurationUI();
     if (pendingSeekRatio !== null && Number.isFinite(audio.duration) && audio.duration > 0) {
       audio.currentTime = pendingSeekRatio * audio.duration;
@@ -644,7 +769,7 @@
   audio.addEventListener("canplay", syncDurationUI);
 
   audio.addEventListener("timeupdate", () => {
-    if (isScrubbing || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    if (isCurrentSc() || isScrubbing || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
     const pct = (audio.currentTime / audio.duration) * 100;
     if (progressFill) progressFill.style.width = `${pct}%`;
     if (progressThumb) progressThumb.style.left = `${pct}%`;
@@ -657,9 +782,11 @@
     }
   });
 
-  audio.addEventListener("ended", () => nextTrack(true));
+  audio.addEventListener("ended", () => {
+    if (!isCurrentSc()) nextTrack(true);
+  });
 
-  // Progress Bar Scrubbing
+  // Progress Bar Scrubbing (supports both Local & SoundCloud)
   if (progressTrack) {
     const getRatio = (clientX) => {
       const rect = progressTrack.getBoundingClientRect();
@@ -672,20 +799,28 @@
       if (progressFill) progressFill.style.width = `${pct}%`;
       if (progressThumb) progressThumb.style.left = `${pct}%`;
       progressTrack.setAttribute("aria-valuenow", String(Math.round(pct)));
-      if (currentTimeEl && Number.isFinite(audio.duration) && audio.duration > 0) {
-        currentTimeEl.textContent = formatTime(ratio * audio.duration);
+      const dur = getActiveDuration();
+      if (currentTimeEl && dur > 0) {
+        currentTimeEl.textContent = formatTime(ratio * dur);
       }
     };
 
     const updateTooltip = (ratio) => {
       if (!progressTooltip) return;
       progressTooltip.style.left = `${ratio * 100}%`;
-      if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        progressTooltip.textContent = formatTime(ratio * audio.duration);
+      const dur = getActiveDuration();
+      if (dur > 0) {
+        progressTooltip.textContent = formatTime(ratio * dur);
       }
     };
 
     const commitSeek = (ratio) => {
+      if (isCurrentSc()) {
+        if (scWidget && state.scReady && state.scDurationSec > 0) {
+          scWidget.seekTo(ratio * state.scDurationSec * 1000);
+        }
+        return;
+      }
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         audio.currentTime = ratio * audio.duration;
         pendingSeekRatio = null;
@@ -735,18 +870,137 @@
     });
 
     progressTrack.addEventListener("keydown", (e) => {
-      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      const dur = getActiveDuration();
+      if (dur <= 0) return;
+      const cur = getActiveCurrentTime();
       if (e.key === "ArrowRight") {
         e.preventDefault();
         e.stopPropagation();
-        audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+        const nextT = Math.min(dur, cur + 5);
+        if (isCurrentSc() && scWidget && state.scReady) scWidget.seekTo(nextT * 1000);
+        else audio.currentTime = nextT;
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         e.stopPropagation();
-        audio.currentTime = Math.max(0, audio.currentTime - 5);
+        const prevT = Math.max(0, cur - 5);
+        if (isCurrentSc() && scWidget && state.scReady) scWidget.seekTo(prevT * 1000);
+        else audio.currentTime = prevT;
       }
     });
   }
+
+  // SoundCloud Widget Engine Initialization
+  function hydrateCurrentScSound() {
+    if (!scWidget || !state.scReady || !isCurrentSc()) return;
+    scWidget.getCurrentSound((sound) => {
+      if (!sound || !sound.title) return;
+      const track = playlist[state.currentIndex];
+      if (!track || track.source !== "sc") return;
+      track.name = sound.title;
+      track.artist = (sound.user && sound.user.username) || track.artist;
+      track.art = sound.artwork_url ? sound.artwork_url.replace("-large", "-t500x500") : "images/anhalbum.webp";
+      track.permalink = sound.permalink_url || track.permalink;
+      track.durationSec = sound.duration ? sound.duration / 1000 : track.durationSec;
+      track.category = classifyCategory(track.name, track.artist);
+      if (track.durationSec > 0) {
+        state.scDurationSec = track.durationSec;
+        if (durationEl) durationEl.textContent = formatTime(state.scDurationSec);
+      }
+      updateCategoryCounts();
+      syncTrackUI();
+      renderPlaylist();
+      syncMediaSession();
+    });
+  }
+
+  function initSoundCloudEngine(retry = 0) {
+    if (!scFrame) return;
+    if (!window.SC || typeof window.SC.Widget !== "function") {
+      if (retry < 15) setTimeout(() => initSoundCloudEngine(retry + 1), 350);
+      return;
+    }
+
+    scWidget = window.SC.Widget(scFrame);
+    const E = window.SC.Widget.Events;
+
+    scWidget.bind(E.READY, () => {
+      state.scReady = true;
+      updateVolumeUI();
+      scWidget.getSounds((sounds) => {
+        if (!Array.isArray(sounds) || !sounds.length) return;
+        sounds.forEach((s, scIdx) => {
+          const title = (s && s.title) ? s.title : `Track #${scIdx + 1} · SoundCloud`;
+          const artist = (s && s.user && s.user.username) ? s.user.username : "tong hop nhac buon cuc manh!!!";
+          const art = (s && s.artwork_url) ? s.artwork_url.replace("-large", "-t500x500") : "images/anhalbum.webp";
+          playlist.push({
+            name: title,
+            artist,
+            art,
+            source: "sc",
+            scIndex: scIdx,
+            durationSec: s && s.duration ? s.duration / 1000 : 0,
+            permalink: (s && s.permalink_url) || SC_PLAYLIST_URL,
+            category: classifyCategory(title, artist)
+          });
+        });
+        updateCategoryCounts();
+        syncTrackUI();
+        renderPlaylist();
+      });
+    });
+
+    scWidget.bind(E.PLAY, () => {
+      if (!isCurrentSc()) return;
+      setPlayingUI(true);
+      hydrateCurrentScSound();
+      scWidget.getDuration((ms) => {
+        if (ms > 0) {
+          state.scDurationSec = ms / 1000;
+          if (durationEl) durationEl.textContent = formatTime(state.scDurationSec);
+        }
+      });
+    });
+
+    scWidget.bind(E.PAUSE, () => {
+      if (!isCurrentSc()) return;
+      setPlayingUI(false);
+    });
+
+    scWidget.bind(E.PLAY_PROGRESS, (ev) => {
+      if (!isCurrentSc() || isScrubbing || !ev) return;
+      state.scCurrentSec = (ev.currentPosition || 0) / 1000;
+      if (ev.relativePosition > 0 && ev.currentPosition > 0 && state.scDurationSec <= 0) {
+        state.scDurationSec = state.scCurrentSec / ev.relativePosition;
+      }
+      const pct = state.scDurationSec > 0
+        ? Math.min(100, (state.scCurrentSec / state.scDurationSec) * 100)
+        : (ev.relativePosition || 0) * 100;
+      if (progressFill) progressFill.style.width = `${pct}%`;
+      if (progressThumb) progressThumb.style.left = `${pct}%`;
+      if (progressTrack) progressTrack.setAttribute("aria-valuenow", String(Math.round(pct)));
+      if (currentTimeEl) currentTimeEl.textContent = formatTime(state.scCurrentSec);
+      if (durationEl && state.scDurationSec > 0) durationEl.textContent = formatTime(state.scDurationSec);
+    });
+
+    scWidget.bind(E.FINISH, () => {
+      if (isCurrentSc()) nextTrack(true);
+    });
+  }
+
+  // Category Filter Tab Wiring
+  playlistTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const cat = tab.dataset.category || "all";
+      state.activeCategory = cat;
+      playlistTabs.forEach((t) => {
+        const active = t === tab;
+        t.classList.toggle("is-active", active);
+        t.setAttribute("aria-selected", String(active));
+      });
+      renderPlaylist();
+      if (trackListEl) trackListEl.scrollTop = 0;
+    });
+  });
 
   // Controls Wiring
   document.addEventListener("click", (e) => {
@@ -1188,11 +1442,13 @@
 
   // Init
   initMediaSessionHandlers();
+  updateCategoryCounts();
   renderPlaylist();
   initAnimatedButtons();
   initAmbientCanvas();
   initBackgroundVideo();
   initSakuraNeko();
+  initSoundCloudEngine();
   initAutoPlay();
   requestAnimationFrame(renderVisualizer);
   window.addEventListener("resize", () => {

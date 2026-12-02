@@ -17,6 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="assets/css/style.css" />
+  <script src="https://w.soundcloud.com/player/api.js" defer></script>
   <script src="assets/js/playlist.js" defer></script>
   <script src="assets/js/app.js" defer></script>
 </head>
@@ -336,9 +337,18 @@
           <!-- Right: Playlist Drawer -->
           <div class="playlist-drawer" data-stagger>
             <div class="playlist-head">
-              <div>
-                <h3 class="playlist-title">Những bài nhạc của tui!!!</h3>
-                <p class="playlist-sub tabular"><span id="playlist-count">40</span> bản nhạc chill chill ♦️</p>
+              <div class="playlist-head-top">
+                <div>
+                  <h3 class="playlist-title">Những bài nhạc của tui!!!</h3>
+                  <p class="playlist-sub tabular"><span id="playlist-count">40</span> bản nhạc chill chill ♦️</p>
+                </div>
+                <a id="sc-source-link" class="sc-source-link" href="https://soundcloud.com/z-o-661545671/sets/waurkgttrtxi" target="_blank" rel="noopener noreferrer" aria-label="Mở trên SoundCloud">
+                  <span>SoundCloud</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7 17L17 7" />
+                    <path d="M8 7h9v9" />
+                  </svg>
+                </a>
               </div>
               <label class="search-box">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -347,6 +357,20 @@
                 </svg>
                 <input id="playlist-search" type="search" placeholder="Tìm tên bài hoặc nghệ sĩ..." autocomplete="off" />
               </label>
+            </div>
+            <div class="playlist-tabs" role="tablist" aria-label="Phân loại nhạc">
+              <button class="playlist-tab is-active" type="button" role="tab" aria-selected="true" data-category="all">
+                <span>Tất Cả</span>
+                <span class="tab-badge tabular" id="count-all">40</span>
+              </button>
+              <button class="playlist-tab" type="button" role="tab" aria-selected="false" data-category="vn">
+                <span>Mumble Việt</span>
+                <span class="tab-badge tabular" id="count-vn">34</span>
+              </button>
+              <button class="playlist-tab" type="button" role="tab" aria-selected="false" data-category="en">
+                <span>Nhạc Anh</span>
+                <span class="tab-badge tabular" id="count-en">6</span>
+              </button>
             </div>
             <ul class="track-list" id="track-list" role="listbox" aria-label="Danh sách bài hát"></ul>
           </div>
@@ -473,5 +497,6 @@
 
   <canvas id="neko-burst-canvas" aria-hidden="true"></canvas>
   <audio id="background-music" src="audio/great-little-things.mp3" autoplay preload="auto" playsinline webkit-playsinline></audio>
+  <iframe id="sc-widget-frame" class="sc-widget-frame" title="SoundCloud Audio Engine" allow="autoplay; encrypted-media" src="https://w.soundcloud.com/player/?url=https%3A//soundcloud.com/z-o-661545671/sets/waurkgttrtxi&auto_play=false&hide_related=true&show_comments=false&show_user=false&show_reposts=false&show_teaser=false"></iframe>
 </body>
 </html>
