@@ -1,9 +1,23 @@
 (() => {
-  const playlist = Array.isArray(window.WAVY_PLAYLIST) ? window.WAVY_PLAYLIST : [];
+  const DEFAULT_ALBUM_ART = "images/anhalbum.webp";
+  const SC_PLAYLIST_URL = "https://soundcloud.com/z-o-661545671/sets/waurkgttrtxi";
+  const localTracks = Array.isArray(window.WAVY_PLAYLIST) ? window.WAVY_PLAYLIST : [];
+  const preloadedScTracks = Array.isArray(window.WAVY_SC_TRACKS)
+    ? window.WAVY_SC_TRACKS.map((t) => ({
+        name: t.name,
+        artist: t.artist,
+        art: DEFAULT_ALBUM_ART,
+        source: "sc",
+        scIndex: t.scIndex,
+        durationSec: 0,
+        permalink: t.permalink || SC_PLAYLIST_URL,
+        category: t.category || "vn"
+      }))
+    : [];
+  const playlist = [...localTracks, ...preloadedScTracks];
 
   const savedTheme = localStorage.getItem("wavy-theme");
   const validThemes = ["sakura", "midnight", "amber"];
-  const SC_PLAYLIST_URL = "https://soundcloud.com/z-o-661545671/sets/waurkgttrtxi";
   const state = {
     currentScene: "profile",
     isTransitioning: false,
@@ -17,6 +31,8 @@
     scReady: false,
     scDurationSec: 0,
     scCurrentSec: 0,
+    pendingScIndex: null,
+    pendingScAutoplay: false,
     theme: validThemes.includes(savedTheme) ? savedTheme : "sakura"
   };
 
@@ -60,7 +76,6 @@
   const playlistCountEl = document.getElementById("playlist-count");
   const searchInput = document.getElementById("playlist-search");
   const scFrame = document.getElementById("sc-widget-frame");
-  const scSourceLink = document.getElementById("sc-source-link");
   const playlistTabs = Array.from(document.querySelectorAll(".playlist-tab"));
   const countAllEl = document.getElementById("count-all");
   const countVnEl = document.getElementById("count-vn");
@@ -526,7 +541,6 @@
     if (studioArtistName) studioArtistName.textContent = track.artist;
     if (homeAlbumArt) homeAlbumArt.src = track.art;
     if (studioAlbumArt) studioAlbumArt.src = track.art;
-    if (scSourceLink) scSourceLink.href = track.permalink || SC_PLAYLIST_URL;
 
     document.querySelectorAll(".track-item").forEach((btn) => {
       const isCurr = Number(btn.dataset.index) === state.currentIndex;
@@ -611,11 +625,18 @@
     if (track.source === "sc") {
       if (!audio.paused) audio.pause();
       if (scWidget && state.scReady) {
+        state.pendingScIndex = null;
+        state.pendingScAutoplay = false;
         scWidget.skip(track.scIndex);
         scWidget.setVolume(audio.muted ? 0 : Math.round(audio.volume * 100));
         if (autoplay) scWidget.play();
+      } else {
+        state.pendingScIndex = track.scIndex;
+        state.pendingScAutoplay = autoplay;
       }
     } else {
+      state.pendingScIndex = null;
+      state.pendingScAutoplay = false;
       if (scWidget && state.scReady) scWidget.pause();
       audio.src = safeAudioSrc(track.src);
       audio.load();
@@ -898,10 +919,10 @@
       if (!track || track.source !== "sc") return;
       track.name = sound.title;
       track.artist = (sound.user && sound.user.username) || track.artist;
-      track.art = sound.artwork_url ? sound.artwork_url.replace("-large", "-t500x500") : "images/anhalbum.webp";
+      track.art = DEFAULT_ALBUM_ART;
       track.permalink = sound.permalink_url || track.permalink;
       track.durationSec = sound.duration ? sound.duration / 1000 : track.durationSec;
-      track.category = classifyCategory(track.name, track.artist);
+      if (!track.category) track.category = classifyCategory(track.name, track.artist);
       if (track.durationSec > 0) {
         state.scDurationSec = track.durationSec;
         if (durationEl) durationEl.textContent = formatTime(state.scDurationSec);
@@ -926,16 +947,37 @@
     scWidget.bind(E.READY, () => {
       state.scReady = true;
       updateVolumeUI();
+      if (state.pendingScIndex !== null) {
+        const targetIdx = state.pendingScIndex;
+        const shouldPlay = state.pendingScAutoplay;
+        state.pendingScIndex = null;
+        state.pendingScAutoplay = false;
+        scWidget.skip(targetIdx);
+        scWidget.setVolume(audio.muted ? 0 : Math.round(audio.volume * 100));
+        if (shouldPlay) scWidget.play();
+      }
       scWidget.getSounds((sounds) => {
         if (!Array.isArray(sounds) || !sounds.length) return;
+        const scMap = new Map();
+        playlist.forEach((t) => {
+          if (t.source === "sc" && typeof t.scIndex === "number") scMap.set(t.scIndex, t);
+        });
         sounds.forEach((s, scIdx) => {
-          const title = (s && s.title) ? s.title : `Track #${scIdx + 1} · SoundCloud`;
-          const artist = (s && s.user && s.user.username) ? s.user.username : "tong hop nhac buon cuc manh!!!";
-          const art = (s && s.artwork_url) ? s.artwork_url.replace("-large", "-t500x500") : "images/anhalbum.webp";
+          const existing = scMap.get(scIdx);
+          if (existing) {
+            if (s && s.title) existing.name = s.title;
+            if (s && s.user && s.user.username) existing.artist = s.user.username;
+            if (s && s.duration) existing.durationSec = s.duration / 1000;
+            if (s && s.permalink_url) existing.permalink = s.permalink_url;
+            existing.art = DEFAULT_ALBUM_ART;
+            return;
+          }
+          const title = (s && s.title) ? s.title : `Track #${scIdx + 1}`;
+          const artist = (s && s.user && s.user.username) ? s.user.username : "wAvy";
           playlist.push({
             name: title,
             artist,
-            art,
+            art: DEFAULT_ALBUM_ART,
             source: "sc",
             scIndex: scIdx,
             durationSec: s && s.duration ? s.duration / 1000 : 0,

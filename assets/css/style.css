@@ -1156,33 +1156,6 @@ body.is-playing .tonearm {
   gap: 12px;
 }
 
-.sc-source-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 11px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  font-size: 0.72rem;
-  font-weight: 500;
-  color: var(--text-dim);
-  text-decoration: none;
-  flex-shrink: 0;
-  transition: color 0.22s ease, border-color 0.22s ease, background 0.22s ease;
-}
-
-.sc-source-link svg {
-  width: 12px;
-  height: 12px;
-}
-
-.sc-source-link:hover {
-  color: var(--accent);
-  border-color: rgba(var(--accent-rgb), 0.5);
-  background: rgba(var(--accent-rgb), 0.12);
-}
-
 .playlist-tabs {
   display: flex;
   flex-wrap: wrap;
