@@ -26,8 +26,11 @@
     isPlaying: false,
     isShuffle: false,
     repeatMode: "off",
-    activeCategory: "all",
     searchQuery: "",
+    volume: 1,
+    lastNonZeroVolume: 1,
+    isMuted: false,
+    scMutedPaused: false,
     scReady: false,
     scDurationSec: 0,
     scCurrentSec: 0,
@@ -76,10 +79,6 @@
   const playlistCountEl = document.getElementById("playlist-count");
   const searchInput = document.getElementById("playlist-search");
   const scFrame = document.getElementById("sc-widget-frame");
-  const playlistTabs = Array.from(document.querySelectorAll(".playlist-tab"));
-  const countAllEl = document.getElementById("count-all");
-  const countVnEl = document.getElementById("count-vn");
-  const countEnEl = document.getElementById("count-en");
   let scWidget = null;
 
   // Mini Player & Sakura Neko Mascot
@@ -491,39 +490,10 @@
     return isCurrentSc() ? state.scCurrentSec : (Number.isFinite(audio.currentTime) ? audio.currentTime : 0);
   }
 
-  function classifyCategory(title, artist) {
-    const text = `${title || ""} ${artist || ""}`.toLowerCase();
-    if (/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/.test(text)) {
-      return "vn";
+  function updatePlaylistMeta() {
+    if (playlistCountEl && !state.searchQuery.trim()) {
+      playlistCountEl.textContent = String(playlist.length);
     }
-    const vnKeywords = [
-      "hexkios", "thienan", "godchaos", "kiddi", "southly", "bluebby", "feetz", "uzi", "hoo", "wavy",
-      "bry", "spicydakid", "x2lee", "cupid", "diego", "dewie", "sikifu", "notchaos", "ashchoii", "kieixi",
-      "loki", "3ht", "hor6", "zaros", "youngzaki", "obito", "low g", "mck", "tlinh", "wxrdie", "vsoul",
-      "bray", "andree", "khói", "dat g", "domic", "younghao", "minh", "anh", "em", "yeu", "buon", "dem",
-      "mua", "gio", "tinh", "suy nghi", "sai lam", "trang giay", "ben kia", "ket noi", "tan vo", "het"
-    ];
-    if (vnKeywords.some((kw) => text.includes(kw))) return "vn";
-    if (/\b(slowed|sped up|remix|ver|feat|ft\.|w\/)\b/i.test(text) && /^[a-z0-9\s\-_.,'"()!&*#/+:]+$/i.test(text)) {
-      return "en";
-    }
-    return /^[a-z0-9\s\-_.,'"()!&*#/+:]+$/i.test(text) && text.split(/\s+/).length >= 2 ? "en" : "vn";
-  }
-
-  function getCategoryIndices(category = state.activeCategory) {
-    const indices = [];
-    playlist.forEach((track, idx) => {
-      if (category === "all" || track.category === category) indices.push(idx);
-    });
-    return indices;
-  }
-
-  function updateCategoryCounts() {
-    const vnCount = playlist.filter((t) => t.category === "vn").length;
-    const enCount = playlist.filter((t) => t.category === "en").length;
-    if (countAllEl) countAllEl.textContent = String(playlist.length);
-    if (countVnEl) countVnEl.textContent = String(vnCount);
-    if (countEnEl) countEnEl.textContent = String(enCount);
     const ctaFront = document.querySelector('.btn-shimmer[data-scene-target="music"] .label-front');
     if (ctaFront) ctaFront.textContent = `Nghe list nhạc · ${playlist.length} bài`;
   }
@@ -554,11 +524,7 @@
     const q = state.searchQuery.trim().toLowerCase();
     const filtered = playlist
       .map((track, index) => ({ track, index }))
-      .filter(({ track }) => {
-        const matchCat = state.activeCategory === "all" || track.category === state.activeCategory;
-        const matchQuery = !q || track.name.toLowerCase().includes(q) || track.artist.toLowerCase().includes(q);
-        return matchCat && matchQuery;
-      });
+      .filter(({ track }) => !q || track.name.toLowerCase().includes(q) || track.artist.toLowerCase().includes(q));
 
     if (playlistCountEl) playlistCountEl.textContent = String(filtered.length);
     trackListEl.innerHTML = "";
@@ -624,12 +590,16 @@
 
     if (track.source === "sc") {
       if (!audio.paused) audio.pause();
+      state.scMutedPaused = false;
       if (scWidget && state.scReady) {
         state.pendingScIndex = null;
         state.pendingScAutoplay = false;
         scWidget.skip(track.scIndex);
-        scWidget.setVolume(audio.muted ? 0 : Math.round(audio.volume * 100));
-        if (autoplay) scWidget.play();
+        applyScVolume();
+        if (autoplay) {
+          scWidget.play();
+          setTimeout(applyScVolume, 180);
+        }
       } else {
         state.pendingScIndex = track.scIndex;
         state.pendingScAutoplay = autoplay;
@@ -637,6 +607,7 @@
     } else {
       state.pendingScIndex = null;
       state.pendingScAutoplay = false;
+      state.scMutedPaused = false;
       if (scWidget && state.scReady) scWidget.pause();
       audio.src = safeAudioSrc(track.src);
       audio.load();
@@ -652,9 +623,11 @@
     if (!track) return Promise.resolve();
     if (track.source === "sc") {
       if (!audio.paused) audio.pause();
+      state.scMutedPaused = false;
       if (scWidget && state.scReady) {
-        scWidget.setVolume(audio.muted ? 0 : Math.round(audio.volume * 100));
+        applyScVolume();
         scWidget.play();
+        setTimeout(applyScVolume, 180);
       }
       syncMediaSession();
       return Promise.resolve();
@@ -699,25 +672,21 @@
       }
       return;
     }
-    const pool = getCategoryIndices();
-    const list = pool.length ? pool : playlist.map((_, i) => i);
-    const pos = list.indexOf(state.currentIndex);
+    if (!playlist.length) return;
     let nextIdx;
 
-    if (state.isShuffle && list.length > 1) {
+    if (state.isShuffle && playlist.length > 1) {
       do {
-        nextIdx = list[Math.floor(Math.random() * list.length)];
+        nextIdx = Math.floor(Math.random() * playlist.length);
       } while (nextIdx === state.currentIndex);
-    } else if (pos === -1) {
-      nextIdx = list[0];
-    } else if (pos + 1 >= list.length) {
+    } else if (state.currentIndex + 1 >= playlist.length) {
       if (fromEnded && state.repeatMode === "off") {
         setPlayingUI(false);
         return;
       }
-      nextIdx = list[0];
+      nextIdx = 0;
     } else {
-      nextIdx = list[pos + 1];
+      nextIdx = state.currentIndex + 1;
     }
     kickIcon(".btn-next", 5);
     loadTrack(nextIdx, true);
@@ -729,32 +698,74 @@
       else audio.currentTime = 0;
       return;
     }
-    const pool = getCategoryIndices();
-    const list = pool.length ? pool : playlist.map((_, i) => i);
-    const pos = list.indexOf(state.currentIndex);
-    const prevIdx = pos <= 0 ? list[list.length - 1] : list[pos - 1];
+    if (!playlist.length) return;
+    const prevIdx = state.currentIndex <= 0 ? playlist.length - 1 : state.currentIndex - 1;
     kickIcon(".btn-prev", -5);
     loadTrack(prevIdx, true);
   }
 
-  function updateVolumeUI() {
-    const vol = audio.muted ? 0 : audio.volume;
-    if (volumeBtn) {
-      const level = vol === 0 ? "mute" : vol < 0.5 ? "low" : "high";
-      volumeBtn.dataset.vol = level;
-    }
-    if (volumeSlider) {
-      volumeSlider.value = String(vol);
-      const pct = Math.round(vol * 100);
-      volumeSlider.style.background = `linear-gradient(to right, var(--accent) ${pct}%, rgba(255, 255, 255, 0.2) ${pct}%)`;
-    }
-    if (scWidget && state.scReady) {
-      scWidget.setVolume(Math.round(vol * 100));
+  let isNativeVolumeReadOnly = false;
+  try {
+    audio.volume = 0.5;
+    isNativeVolumeReadOnly = Math.abs(audio.volume - 0.5) > 0.01;
+    audio.volume = 1;
+  } catch {
+    isNativeVolumeReadOnly = true;
+  }
+
+  function getEffectiveVolume() {
+    return state.isMuted ? 0 : Math.min(1, Math.max(0, state.volume));
+  }
+
+  function applyScVolume() {
+    if (!scWidget || !state.scReady) return;
+    const eff = getEffectiveVolume();
+    const pct = Math.round(eff * 100);
+    scWidget.setVolume(pct);
+    if (isNativeVolumeReadOnly && isCurrentSc()) {
+      if (eff <= 0.001 && state.isPlaying) {
+        state.scMutedPaused = true;
+        scWidget.pause();
+      } else if (eff > 0.001 && state.scMutedPaused) {
+        state.scMutedPaused = false;
+        scWidget.play();
+      }
     }
   }
 
+  function updateVolumeUI() {
+    const eff = getEffectiveVolume();
+    const muted = state.isMuted || eff <= 0.001;
+    try {
+      audio.volume = eff;
+    } catch {}
+    audio.muted = muted;
+
+    if (volumeBtn) {
+      const level = muted ? "mute" : eff < 0.5 ? "low" : "high";
+      volumeBtn.dataset.vol = level;
+      volumeBtn.setAttribute("aria-pressed", String(muted));
+    }
+    if (volumeSlider) {
+      volumeSlider.value = String(eff);
+      const pct = Math.round(eff * 100);
+      volumeSlider.style.background = `linear-gradient(to right, var(--accent) ${pct}%, rgba(255, 255, 255, 0.2) ${pct}%)`;
+    }
+    applyScVolume();
+  }
+
+  function toggleMute() {
+    if (state.isMuted || state.volume <= 0.001) {
+      state.volume = state.lastNonZeroVolume > 0.001 ? state.lastNonZeroVolume : 1;
+      state.isMuted = false;
+    } else {
+      state.lastNonZeroVolume = state.volume;
+      state.isMuted = true;
+    }
+    updateVolumeUI();
+  }
+
   // Audio Events
-  audio.volume = 0.85;
   updateVolumeUI();
 
   audio.addEventListener("play", () => {
@@ -922,12 +933,11 @@
       track.art = DEFAULT_ALBUM_ART;
       track.permalink = sound.permalink_url || track.permalink;
       track.durationSec = sound.duration ? sound.duration / 1000 : track.durationSec;
-      if (!track.category) track.category = classifyCategory(track.name, track.artist);
       if (track.durationSec > 0) {
         state.scDurationSec = track.durationSec;
         if (durationEl) durationEl.textContent = formatTime(state.scDurationSec);
       }
-      updateCategoryCounts();
+      updatePlaylistMeta();
       syncTrackUI();
       renderPlaylist();
       syncMediaSession();
@@ -946,15 +956,18 @@
 
     scWidget.bind(E.READY, () => {
       state.scReady = true;
-      updateVolumeUI();
+      applyScVolume();
       if (state.pendingScIndex !== null) {
         const targetIdx = state.pendingScIndex;
         const shouldPlay = state.pendingScAutoplay;
         state.pendingScIndex = null;
         state.pendingScAutoplay = false;
         scWidget.skip(targetIdx);
-        scWidget.setVolume(audio.muted ? 0 : Math.round(audio.volume * 100));
-        if (shouldPlay) scWidget.play();
+        applyScVolume();
+        if (shouldPlay) {
+          scWidget.play();
+          setTimeout(applyScVolume, 180);
+        }
       }
       scWidget.getSounds((sounds) => {
         if (!Array.isArray(sounds) || !sounds.length) return;
@@ -981,11 +994,10 @@
             source: "sc",
             scIndex: scIdx,
             durationSec: s && s.duration ? s.duration / 1000 : 0,
-            permalink: (s && s.permalink_url) || SC_PLAYLIST_URL,
-            category: classifyCategory(title, artist)
+            permalink: (s && s.permalink_url) || SC_PLAYLIST_URL
           });
         });
-        updateCategoryCounts();
+        updatePlaylistMeta();
         syncTrackUI();
         renderPlaylist();
       });
@@ -994,6 +1006,8 @@
     scWidget.bind(E.PLAY, () => {
       if (!isCurrentSc()) return;
       setPlayingUI(true);
+      applyScVolume();
+      setTimeout(applyScVolume, 180);
       hydrateCurrentScSound();
       scWidget.getDuration((ms) => {
         if (ms > 0) {
@@ -1029,21 +1043,6 @@
     });
   }
 
-  // Category Filter Tab Wiring
-  playlistTabs.forEach((tab) => {
-    tab.addEventListener("click", () => {
-      const cat = tab.dataset.category || "all";
-      state.activeCategory = cat;
-      playlistTabs.forEach((t) => {
-        const active = t === tab;
-        t.classList.toggle("is-active", active);
-        t.setAttribute("aria-selected", String(active));
-      });
-      renderPlaylist();
-      if (trackListEl) trackListEl.scrollTop = 0;
-    });
-  });
-
   // Controls Wiring
   document.addEventListener("click", (e) => {
     const sceneBtn = e.target.closest("[data-scene-target]");
@@ -1069,17 +1068,24 @@
       repeatBtn.classList.toggle("is-on", state.repeatMode !== "off");
       repeatBtn.setAttribute("aria-pressed", String(state.repeatMode !== "off"));
     } else if (action === "mute") {
-      audio.muted = !audio.muted;
-      updateVolumeUI();
+      toggleMute();
     }
   });
 
   if (volumeSlider) {
-    volumeSlider.addEventListener("input", () => {
-      audio.muted = false;
-      audio.volume = Number(volumeSlider.value);
+    const handleVolumeInput = () => {
+      const v = Math.min(1, Math.max(0, Number(volumeSlider.value)));
+      state.volume = Number.isFinite(v) ? v : 1;
+      if (state.volume > 0.001) {
+        state.lastNonZeroVolume = state.volume;
+        state.isMuted = false;
+      } else {
+        state.isMuted = true;
+      }
       updateVolumeUI();
-    });
+    };
+    volumeSlider.addEventListener("input", handleVolumeInput);
+    volumeSlider.addEventListener("change", handleVolumeInput);
   }
 
   if (searchInput) {
@@ -1117,8 +1123,7 @@
     } else if (e.code === "ArrowLeft") {
       prevTrack();
     } else if (e.key === "m" || e.key === "M") {
-      audio.muted = !audio.muted;
-      updateVolumeUI();
+      toggleMute();
     } else if (e.key === "1") {
       switchScene("profile");
     } else if (e.key === "2") {
@@ -1484,7 +1489,7 @@
 
   // Init
   initMediaSessionHandlers();
-  updateCategoryCounts();
+  updatePlaylistMeta();
   renderPlaylist();
   initAnimatedButtons();
   initAmbientCanvas();

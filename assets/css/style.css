@@ -1111,7 +1111,7 @@ body.is-playing .tonearm {
   width: 100%;
   height: 5px;
   border-radius: 5px;
-  background: linear-gradient(to right, var(--accent) 85%, rgba(255, 255, 255, 0.2) 85%);
+  background: linear-gradient(to right, var(--accent) 100%, rgba(255, 255, 255, 0.2) 100%);
   cursor: pointer;
 }
 
@@ -1154,57 +1154,6 @@ body.is-playing .tonearm {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-}
-
-.playlist-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-  width: 100%;
-}
-
-.playlist-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--radius-pill);
-  font-size: 0.8rem;
-  font-weight: 500;
-  color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  transition: color 0.22s ease, background 0.22s ease, border-color 0.22s ease, transform 0.18s ease;
-}
-
-.playlist-tab:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.11);
-}
-
-.playlist-tab:active {
-  transform: scale(0.96);
-}
-
-.playlist-tab.is-active {
-  color: #ffffff;
-  background: rgba(var(--accent-rgb), 0.2);
-  border-color: rgba(var(--accent-rgb), 0.65);
-}
-
-.tab-badge {
-  font-size: 0.7rem;
-  color: var(--text-dim);
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.playlist-tab.is-active .tab-badge {
-  color: var(--accent);
-  background: rgba(var(--accent-rgb), 0.16);
 }
 
 .sc-widget-frame {
